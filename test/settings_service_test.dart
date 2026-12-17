@@ -72,4 +72,26 @@ void main() {
     await s.setThemeMode(ThemeMode.light); // same value
     expect(notes, 3);
   });
+
+  test(
+    'grid square is stored Maidenhead style, and WWV settings persist',
+    () async {
+      final a = SettingsService();
+      await a.load();
+      expect(a.wwvRestoreRadio, isTrue);
+      await a.updateWwv(
+        grid: ' fn31PR ',
+        restoreRadio: false,
+        freqHz: 10000000,
+      );
+      expect(a.grid, 'FN31pr');
+      final b = SettingsService();
+      await b.load();
+      expect(b.grid, 'FN31pr');
+      expect(b.wwvRestoreRadio, isFalse);
+      expect(b.wwvFreqHz, 10000000);
+      await b.updateWwv(grid: 'fn31');
+      expect(b.grid, 'FN31');
+    },
+  );
 }

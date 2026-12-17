@@ -75,6 +75,7 @@ class SettingsService extends ChangeNotifier {
   static const _kGrid = 'grid_square';
   static const _kWwvDelayMs = 'wwv_delay_ms';
   static const _kWwvFreq = 'wwv_freq_hz';
+  static const _kWwvRestore = 'wwv_restore_radio';
 
   /// Tune the radio through Hamlib (CAT); false = the user tunes by hand.
   bool wwvTuneHamlib = false;
@@ -98,6 +99,9 @@ class SettingsService extends ChangeNotifier {
   /// Last WWV frequency picked (0 = automatic).
   int wwvFreqHz = 0;
 
+  /// Put the radio back on its own frequency and mode after a sync.
+  bool wwvRestoreRadio = true;
+
   Future<void> loadWwv() async {
     final p = await SharedPreferences.getInstance();
     wwvTuneHamlib = p.getBool(_kWwvTuneHamlib) ?? false;
@@ -108,6 +112,7 @@ class SettingsService extends ChangeNotifier {
     grid = p.getString(_kGrid) ?? '';
     wwvDelayMs = p.getDouble(_kWwvDelayMs) ?? 0;
     wwvFreqHz = p.getInt(_kWwvFreq) ?? 0;
+    wwvRestoreRadio = p.getBool(_kWwvRestore) ?? true;
   }
 
   /// Changes any WWV setting and saves them all.
@@ -120,15 +125,23 @@ class SettingsService extends ChangeNotifier {
     String? grid,
     double? delayMs,
     int? freqHz,
+    bool? restoreRadio,
   }) async {
     if (tuneHamlib != null) wwvTuneHamlib = tuneHamlib;
     if (rigModel != null) this.rigModel = rigModel;
     if (rigBaud != null) this.rigBaud = rigBaud;
     if (rigUsbKey != null) this.rigUsbKey = rigUsbKey;
     if (audioInput != null) this.audioInput = audioInput;
-    if (grid != null) this.grid = grid.trim().toUpperCase();
+    if (grid != null) {
+      // Maidenhead style: FN31pr (field and square upper, subsquare lower)
+      final g = grid.trim();
+      this.grid = g.length <= 4
+          ? g.toUpperCase()
+          : g.substring(0, 4).toUpperCase() + g.substring(4).toLowerCase();
+    }
     if (delayMs != null) wwvDelayMs = delayMs;
     if (freqHz != null) wwvFreqHz = freqHz;
+    if (restoreRadio != null) wwvRestoreRadio = restoreRadio;
     notifyListeners();
     final p = await SharedPreferences.getInstance();
     await p.setBool(_kWwvTuneHamlib, wwvTuneHamlib);
@@ -139,6 +152,7 @@ class SettingsService extends ChangeNotifier {
     await p.setString(_kGrid, this.grid);
     await p.setDouble(_kWwvDelayMs, wwvDelayMs);
     await p.setInt(_kWwvFreq, wwvFreqHz);
+    await p.setBool(_kWwvRestore, wwvRestoreRadio);
   }
 
   static ThemeMode _parseThemeMode(String? name) => switch (name) {

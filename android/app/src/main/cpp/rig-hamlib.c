@@ -208,6 +208,30 @@ JNIEXPORT jintArray JNICALL FN(modelInfo)(JNIEnv *env, jclass cls, jint model, j
 	return result;
 }
 
+/*
+ * Receive ranges of a model as {start, end, start, end, ...} in Hz (list 1 and
+ * list 2 merged), or null if Hamlib doesn't know it.
+ */
+JNIEXPORT jdoubleArray JNICALL FN(rxRanges)(JNIEnv *env, jclass cls, jint model) {
+	(void) cls;
+	rig_load_all_backends();
+	const struct rig_caps *caps = rig_get_caps((rig_model_t) model);
+	if (!caps)
+		return NULL;
+	jdouble out[4 * HAMLIB_FRQRANGESIZ];
+	int n = 0;
+	const freq_range_t *lists[] = {caps->rx_range_list1, caps->rx_range_list2};
+	for (int l = 0; l < 2; ++l)
+		for (int i = 0; i < HAMLIB_FRQRANGESIZ && !RIG_IS_FRNG_END(lists[l][i]); ++i) {
+			out[n++] = lists[l][i].startf;
+			out[n++] = lists[l][i].endf;
+		}
+	jdoubleArray result = (*env)->NewDoubleArray(env, n);
+	if (result && n > 0)
+		(*env)->SetDoubleArrayRegion(env, result, 0, n, out);
+	return result;
+}
+
 static int setConf(RIG *rig, const char *name, const char *value) {
 	hamlib_token_t token = rig_token_lookup(rig, name);
 	if (token == RIG_CONF_END)

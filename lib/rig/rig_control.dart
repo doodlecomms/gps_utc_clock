@@ -96,6 +96,7 @@ class RigControl extends ChangeNotifier {
   bool canSetMode = false;
   String? lastError;
   List<RigModelEntry>? _models;
+  final Map<int, List<(double, double)>> _ranges = {};
 
   Future<T?> _call<T>(String method, [Map<String, Object?>? args]) async {
     try {
@@ -142,6 +143,23 @@ class RigControl extends ChangeNotifier {
         ),
     ];
   }
+
+  /// Where [model] can receive, per Hamlib (empty if Hamlib doesn't say).
+  Future<List<(double, double)>> rxRanges(int model) async {
+    final cached = _ranges[model];
+    if (cached != null) return cached;
+    if (!await load()) return const [];
+    final flat = (await _call<List>('rxRanges', {'model': model}) ?? const [])
+        .cast<num>();
+    return _ranges[model] = [
+      for (var i = 0; i + 1 < flat.length; i += 2)
+        (flat[i].toDouble(), flat[i + 1].toDouble()),
+    ];
+  }
+
+  /// Whether [hz] is inside [ranges]; true when the ranges aren't known.
+  static bool covers(List<(double, double)> ranges, int hz) =>
+      ranges.isEmpty || ranges.any((r) => hz >= r.$1 && hz <= r.$2);
 
   Future<List<UsbSerialDevice>> usbDevices() async {
     if (!supported) return const [];

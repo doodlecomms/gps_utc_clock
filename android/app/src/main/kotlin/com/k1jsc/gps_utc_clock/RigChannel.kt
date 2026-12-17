@@ -19,6 +19,7 @@ import java.util.concurrent.Executors
 object HamlibNative {
     @JvmStatic external fun listModels(list: MutableList<String>)
     @JvmStatic external fun modelInfo(model: Int, rxModesOut: LongArray): IntArray?
+    @JvmStatic external fun rxRanges(model: Int): DoubleArray?
     @JvmStatic external fun open(
         model: Int, path: String, baud: Int, dataBits: Int, stopBits: Int, parity: String, handleOut: LongArray,
     ): Int
@@ -147,6 +148,13 @@ class RigChannel(private val context: Context) : MethodChannel.MethodCallHandler
                     if (id != 1 && (portType != 1 || !hf)) return@mapNotNull null
                     mapOf("id" to id, "mfg" to f[3], "name" to f[4])
                 }.sortedWith(compareBy({ (it["mfg"] as String).lowercase() }, { (it["name"] as String).lowercase() }))
+            }
+            "rxRanges" -> {
+                val model = call.argument<Int>("model") ?: 1
+                onRig(result) {
+                    if (!load()) throw RigError(loadError ?: "Hamlib not loaded")
+                    HamlibNative.rxRanges(model)?.toList() ?: emptyList<Double>()
+                }
             }
             "usbDevices" -> result.success(usbDevices())
             "requestUsbPermission" -> requestUsb(call.argument<Int>("deviceId") ?: -1, result)

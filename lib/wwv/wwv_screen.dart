@@ -41,6 +41,11 @@ class _WwvScreenState extends State<WwvScreen> {
   String? _rigInfo;
   bool _rigBusy = false;
   bool _gridBusy = false;
+
+  /// Where the selected radio model can receive (Hamlib), for greying out
+  /// WWV frequencies it can't reach. Empty = not known.
+  List<(double, double)> _ranges = const [];
+  int _rangesModel = -1;
   late final TextEditingController _grid = TextEditingController(
     text: widget.settings.grid,
   );
@@ -81,11 +86,18 @@ class _WwvScreenState extends State<WwvScreen> {
     try {
       final usb = await rig.usbDevices();
       final models = await rig.models();
+      final ranges = await rig.rxRanges(s.rigModel);
       if (mounted) {
         setState(() {
           _usb = usb;
           _models = models;
+          _ranges = ranges;
+          _rangesModel = s.rigModel;
         });
+        // a saved frequency this radio can't reach falls back to Auto
+        if (s.wwvFreqHz != 0 && !_reachable(s.wwvFreqHz)) {
+          await s.updateWwv(freqHz: 0);
+        }
       }
     } on RigException catch (e) {
       if (mounted) setState(() => _rigInfo = e.message);
@@ -154,6 +166,12 @@ class _WwvScreenState extends State<WwvScreen> {
     if (picked != null && picked.id != s.rigModel) {
       if (rig.connected) await rig.disconnect();
       await s.updateWwv(rigModel: picked.id);
+      final ranges = await rig.rxRanges(picked.id);
+      _ranges = ranges;
+      _rangesModel = picked.id;
+      if (s.wwvFreqHz != 0 && !_reachable(s.wwvFreqHz)) {
+        await s.updateWwv(freqHz: 0);
+      }
       setState(() => _rigInfo = null);
     }
   }
@@ -318,8 +336,10 @@ class _WwvScreenState extends State<WwvScreen> {
       const SizedBox(height: 6),
       Text(
         hamlib
-            ? 'The app tunes the radio over its USB CAT cable, and puts the frequency and '
-                  'mode back afterwards. Never transmits; stops if the radio keys up.'
+            ? 'The app tunes the radio over its USB CAT cable'
+                  '${s.wwvRestoreRadio ? ' and puts the frequency and mode back afterwards' : ''}. '
+                  'Receive only: it has no transmit command, keeps RTS/DTR low, '
+                  'and stops if the radio keys up.'
             : 'Tune the radio yourself to a WWV frequency in AM (or USB on the carrier), '
                   'then press Start. The app only listens.',
         style: small,
@@ -332,6 +352,15 @@ class _WwvScreenState extends State<WwvScreen> {
           subtitle: Text(_modelLabel),
           trailing: const Text('Change…'),
           onTap: _pickModel,
+        ),
+        SwitchListTile(
+          contentPadding: EdgeInsets.zero,
+          title: const Text('Put the radio back when done'),
+          subtitle: const Text(
+            'Return to the frequency and mode it was on before the sync',
+          ),
+          value: s.wwvRestoreRadio,
+          onChanged: (v) => s.updateWwv(restoreRadio: v),
         ),
         if (s.rigModel != kRigModelDummy)
           ListTile(
@@ -409,19 +438,36 @@ class _WwvScreenState extends State<WwvScreen> {
             ChoiceChip(
               label: Text(formatMHz(hz)),
               selected: s.wwvFreqHz == hz,
-              onSelected: (_) => wwv.listenOn(hz),
+              onSelected: _reachable(hz) ? (_) => wwv.listenOn(hz) : null,
             ),
         ],
       ),
+      if (hamlib && _unreachable().isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '$_modelLabel can\'t receive ${_unreachable().map(formatMHz).join(', ')} '
+            '(Hamlib lists ${_rangesText()}), so those are greyed out.',
+            style: small,
+          ),
+        ),
+      if (hamlib && wwv.radioNote.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            wwv.radioNote,
+            style: TextStyle(fontSize: 12, color: theme.colorScheme.primary),
+          ),
+        ),
       const SizedBox(height: 4),
       Text(
         hamlib
             ? (s.wwvFreqHz == 0
                   ? 'Auto tries each band for 10 s, best for the time of day first '
-                        '(now: ${wwvFrequenciesBestFirst(DateTime.now().toUtc()).take(3).map(formatMHz).join(', ')}).'
+                        '(now: ${_bestNow()}).'
                   : 'Tapping a frequency tunes the radio there now so you can listen.')
             : 'Which frequency your radio is on (for the record). Usually best now: '
-                  '${wwvFrequenciesBestFirst(DateTime.now().toUtc()).take(3).map(formatMHz).join(', ')}.',
+                  '${_bestNow()}.',
         style: small,
       ),
       if (wwv.error != null && !wwv.busy && wwv.phase != WwvPhase.failed)
@@ -533,6 +579,28 @@ class _WwvScreenState extends State<WwvScreen> {
       ),
     ];
   }
+
+  /// The three best WWV frequencies for now that this radio can receive.
+  String _bestNow() => wwvFrequenciesBestFirst(
+    DateTime.now().toUtc(),
+  ).where(_reachable).take(3).map(formatMHz).join(', ');
+
+  bool _reachable(int hz) =>
+      !s.wwvTuneHamlib ||
+      _rangesModel != s.rigModel ||
+      RigControl.covers(_ranges, hz);
+
+  List<int> _unreachable() => [
+    for (final hz in kWwvFrequenciesHz)
+      if (!_reachable(hz)) hz,
+  ];
+
+  String _rangesText() => _ranges
+      .map(
+        (r) =>
+            '${(r.$1 / 1e6).toStringAsFixed(1)}–${(r.$2 / 1e6).toStringAsFixed(1)} MHz',
+      )
+      .join(', ');
 
   String _audioValue() {
     final v = s.audioInput;
@@ -714,7 +782,7 @@ class _LivePanel extends StatelessWidget {
           if (wwv.scan.isNotEmpty) ...[
             const SizedBox(height: 8),
             Text(
-              'Bands tried: ${wwv.scan.map((e) => '${formatMHz(e.$1)} ${e.$2.toStringAsFixed(0)}').join(', ')}',
+              'Bands tried: ${wwv.scan.map((e) => '${formatMHz(e.$1)} ${e.$2 < 0 ? "(radio wouldn't tune)" : e.$2.toStringAsFixed(0)}').join(', ')}',
               style: small,
             ),
           ],

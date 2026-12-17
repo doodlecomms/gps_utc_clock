@@ -119,6 +119,10 @@ class WwvController extends ChangeNotifier {
   String audioLabel = '';
   final List<(int, double)> scan = [];
 
+  /// What the radio was last seen doing ("Radio on 10.0000 MHz USB",
+  /// "Radio put back to 3.5780 MHz USB").
+  String radioNote = '';
+
   /// The result that currently corrects the clock (not practice).
   WwvSyncInfo? lastSync;
 
@@ -219,14 +223,40 @@ class WwvController extends ChangeNotifier {
     try {
       if (m != null && rig.canSetMode) await rig.setMode(m.$1, width: m.$2);
       await rig.setFreq(f);
+      radioNote =
+          'Radio put back to ${(f / 1e6).toStringAsFixed(4)} MHz'
+          '${m != null ? ' ${RigMode.name(m.$1)}' : ''}';
     } on RigException catch (e) {
       error ??= 'Could not put the radio back: ${e.message}';
     }
     notifyListeners();
   }
 
+  /// Tunes to [hz] and checks the radio really went there: some radios
+  /// (the QMX, for one) quietly ignore a frequency they can't receive.
   Future<void> _tune(int hz) async {
+    final ranges = await rig.rxRanges(rig.connectedModel);
+    if (!RigControl.covers(ranges, hz)) {
+      throw RigException(
+        '${_radioName()} can\'t receive ${formatMHz(hz)} '
+        '(Hamlib: ${_rangesText(ranges)}).',
+      );
+    }
     await rig.setFreq(hz.toDouble());
+    await Future<void>.delayed(const Duration(milliseconds: 150));
+    double? got;
+    try {
+      got = await rig.getFreq();
+    } on RigException {
+      got = null; // can't read back: trust it
+    }
+    if (got != null && (got - hz).abs() > 1000) {
+      radioNote = 'Radio on ${(got / 1e6).toStringAsFixed(4)} MHz';
+      throw RigException(
+        '${_radioName()} didn\'t go to ${formatMHz(hz)}: it reports '
+        '${(got / 1e6).toStringAsFixed(4)} MHz. It probably can\'t receive there.',
+      );
+    }
     var mode = rig.wwvMode();
     if (rig.canSetMode) {
       try {
@@ -245,13 +275,28 @@ class WwvController extends ChangeNotifier {
     }
     freqHz = hz;
     modeName = mode == 0 ? '' : RigMode.name(mode);
+    radioNote =
+        'Radio on ${((got ?? hz) / 1e6).toStringAsFixed(4)} MHz'
+        '${modeName.isEmpty ? '' : ' $modeName'}';
   }
+
+  String _radioName() {
+    final n = rig.connectedLabel.split(' · ').first;
+    return n.isEmpty ? 'The radio' : 'The $n';
+  }
+
+  static String _rangesText(List<(double, double)> r) => r
+      .map(
+        (x) =>
+            '${(x.$1 / 1e6).toStringAsFixed(1)}–${(x.$2 / 1e6).toStringAsFixed(1)} MHz',
+      )
+      .join(', ');
 
   /// A frequency button: tune there now and just listen (Hamlib only). The
   /// radio's own setting is saved first and put back after.
   Future<void> listenOn(int hz) async {
-    await settings.updateWwv(freqHz: hz);
     if (!settings.wwvTuneHamlib) {
+      await settings.updateWwv(freqHz: hz);
       freqHz = hz;
       notifyListeners();
       return;
@@ -261,6 +306,8 @@ class WwvController extends ChangeNotifier {
       await _saveRadio();
       await _tune(hz);
       error = null;
+      // only marked as picked once the radio is really there
+      await settings.updateWwv(freqHz: hz);
     } on RigException catch (e) {
       error = e.message;
     }
@@ -305,6 +352,7 @@ class WwvController extends ChangeNotifier {
     _cancelReason = null;
     error = null;
     scan.clear();
+    radioNote = '';
     live = null;
     fold = const [];
     tickSnr = 0;
@@ -369,7 +417,14 @@ class WwvController extends ChangeNotifier {
       await _src?.stop();
       _src = null;
       if (kDebugMode) await _rec?.save();
-      if (settings.wwvTuneHamlib && !practice) await restoreRadio();
+      if (settings.wwvTuneHamlib && !practice) {
+        if (settings.wwvRestoreRadio) {
+          await restoreRadio();
+        } else {
+          _savedFreq = null;
+          _savedMode = null;
+        }
+      }
       status = phase == WwvPhase.done ? 'Done' : (error ?? '');
       notifyListeners();
     }
@@ -421,9 +476,24 @@ class WwvController extends ChangeNotifier {
   Future<int> _scan(int fs) async {
     phase = WwvPhase.scanning;
     (int, double)? best;
-    for (final hz in wwvFrequenciesBestFirst(DateTime.now().toUtc())) {
+    final ranges = await rig.rxRanges(rig.connectedModel);
+    final bands = wwvFrequenciesBestFirst(
+      DateTime.now().toUtc(),
+    ).where((hz) => RigControl.covers(ranges, hz)).toList();
+    if (bands.isEmpty) {
+      throw RigException(
+        '${_radioName()} can\'t receive any WWV frequency '
+        '(Hamlib: ${_rangesText(ranges)}).',
+      );
+    }
+    for (final hz in bands) {
       status = 'Trying ${formatMHz(hz)}…';
-      await _tune(hz);
+      try {
+        await _tune(hz);
+      } on RigException {
+        scan.add((hz, -1)); // the radio wouldn't go there
+        continue;
+      }
       _resetDecoder(fs);
       notifyListeners();
       await _sleep(scanDwellS);
@@ -435,7 +505,12 @@ class WwvController extends ChangeNotifier {
       if (best == null || snr > best.$2) best = (hz, snr);
       if (snr >= goodScanSnr) break;
     }
-    final pick = best!.$1;
+    if (best == null) {
+      throw RigException(
+        '${_radioName()} wouldn\'t tune to any WWV frequency. ${error ?? ''}',
+      );
+    }
+    final pick = best.$1;
     if (pick != freqHz) await _tune(pick);
     return pick;
   }

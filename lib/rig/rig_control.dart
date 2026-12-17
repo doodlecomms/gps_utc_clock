@@ -35,28 +35,12 @@ class RigMode {
 /// Hamlib's dummy radio: works with no hardware (for trying the app).
 const int kRigModelDummy = 1;
 
-/// QRP Labs QMX (riglist.h RIG_MODEL_QRPLABS_QMX). No AM: WWV is received
-/// in USB tuned to the carrier.
-const int kRigModelQmx = 2057;
+/// Yaesu FT-857 (riglist.h RIG_MODEL_FT857): the default radio.
+const int kRigModelFt857 = 1022;
 
-/// Radios that only tune inside the ham bands, whatever Hamlib says (Hamlib
-/// gives the QMX a flat 4-14 MHz). No WWV frequency is inside a ham band, so
-/// these can't receive WWV. Checked on a real QMX: 80 m stops at 3.5 and 4.0.
-const Map<int, List<(double, double)>> kHamBandOnlyRadios = {
-  kRigModelQmx: [
-    (1.8e6, 2.0e6),
-    (3.5e6, 4.0e6),
-    (5.3e6, 5.41e6),
-    (7.0e6, 7.3e6),
-    (10.1e6, 10.15e6),
-    (14.0e6, 14.35e6),
-    (18.068e6, 18.168e6),
-    (21.0e6, 21.45e6),
-    (24.89e6, 24.99e6),
-    (28.0e6, 29.7e6),
-    (50.0e6, 54.0e6),
-  ],
-};
+/// Radios left out of the list: they only tune inside the ham bands, so
+/// they can't receive WWV (QRP Labs QMX: tested, refuses 10.000 MHz).
+const Set<int> kNoWwvRadios = {2057};
 
 class RigModelEntry {
   const RigModelEntry(this.id, this.manufacturer, this.name);
@@ -155,17 +139,18 @@ class RigControl extends ChangeNotifier {
     final list = await _call<List>('models') ?? const [];
     return _models = [
       for (final m in list.cast<Map>())
-        RigModelEntry(
-          m['id'] as int,
-          (m['mfg'] as String).trim(),
-          (m['name'] as String).trim(),
-        ),
+        if (!kNoWwvRadios.contains(m['id']))
+          RigModelEntry(
+            m['id'] as int,
+            (m['mfg'] as String).trim(),
+            (m['name'] as String).trim(),
+          ),
     ];
   }
 
   /// Where [model] can receive, per Hamlib (empty if Hamlib doesn't say).
   Future<List<(double, double)>> rxRanges(int model) async {
-    final cached = _ranges[model] ?? kHamBandOnlyRadios[model];
+    final cached = _ranges[model];
     if (cached != null) return cached;
     if (!await load()) return const [];
     final flat = (await _call<List>('rxRanges', {'model': model}) ?? const [])

@@ -143,8 +143,8 @@ GPS keeps working exactly as before.
 - **Hamlib CAT**: the app tunes the radio over its USB CAT cable with
   [Hamlib](https://github.com/doodlecomms/hamlib-android), tries the bands
   best-first for the time of day (Auto), then puts the radio's frequency and
-  mode back. Any of Hamlib's 230 HF CAT radios can be picked (the QRP Labs
-  QMX, which has no AM, is tuned in USB on the carrier). It is **receive
+  mode back. Hamlib's HF CAT radios that can receive WWV can be picked (radios
+  that only tune the ham bands, like the QRP Labs QMX, are left out). It is **receive
   only**: the app has no transmit command (it never calls Hamlib's
   `rig_set_ptt`), holds RTS and DTR low and ignores any request to raise
   them, sends no audio to the radio, and stops a sync at once if the radio

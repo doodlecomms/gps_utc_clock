@@ -181,7 +181,7 @@ class _WwvScreenState extends State<WwvScreen> {
       if (m.id == s.rigModel) return m.label;
     }
     return switch (s.rigModel) {
-      kRigModelQmx => 'QRP Labs QMX',
+      kRigModelFt857 => 'Yaesu FT-857',
       kRigModelDummy => 'Hamlib Dummy (no radio)',
       _ => 'Hamlib model ${s.rigModel}',
     };
@@ -517,7 +517,7 @@ class _WwvScreenState extends State<WwvScreen> {
         practice
             ? 'Practice plays a made-up WWV signal with a random clock error, so you can see '
                   'how a sync works. It never changes the clock.'
-            : 'Best: the radio\'s USB audio (QMX) or a USB sound card. Or just pick the phone '
+            : 'Best: the radio\'s USB audio or a USB sound card (DigiRig). Or just pick the phone '
                   'microphone and hold the phone near the radio\'s speaker — that works too, '
                   'with a few ms of extra delay (calibrate it against GPS).',
         style: small,
@@ -1020,7 +1020,7 @@ class _ModelPickerState extends State<_ModelPicker> {
               autofocus: true,
               decoration: const InputDecoration(
                 prefixIcon: Icon(Icons.search),
-                hintText: 'QMX, IC-7300, FT-891…',
+                hintText: 'FT-857, IC-7300, FT-891…',
                 isDense: true,
               ),
               onChanged: (v) => setState(() => _q = v),

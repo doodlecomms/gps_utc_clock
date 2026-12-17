@@ -80,8 +80,8 @@ class SettingsService extends ChangeNotifier {
   /// Tune the radio through Hamlib (CAT); false = the user tunes by hand.
   bool wwvTuneHamlib = false;
 
-  /// Hamlib rig model (default QRP Labs QMX) and serial speed (0 = fastest).
-  int rigModel = 2057;
+  /// Hamlib rig model (default Yaesu FT-857) and serial speed (0 = fastest).
+  int rigModel = 1022;
   int rigBaud = 0;
 
   /// The USB serial adapter last used, as "vendor:product" (hex).
@@ -105,7 +105,8 @@ class SettingsService extends ChangeNotifier {
   Future<void> loadWwv() async {
     final p = await SharedPreferences.getInstance();
     wwvTuneHamlib = p.getBool(_kWwvTuneHamlib) ?? false;
-    rigModel = p.getInt(_kRigModel) ?? 2057;
+    rigModel = p.getInt(_kRigModel) ?? 1022;
+    if (rigModel == 2057) rigModel = 1022; // QMX dropped: can't receive WWV
     rigBaud = p.getInt(_kRigBaud) ?? 0;
     rigUsbKey = p.getString(_kRigUsbKey) ?? '';
     audioInput = p.getString(_kAudioInput) ?? '';

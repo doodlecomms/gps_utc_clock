@@ -6,12 +6,12 @@
   radio when GPS can't see the sky. Ticks, minute tone and the BCD time code
   are decoded on the phone. The result shows how far off the system clock is,
   and the app's clocks and floating chip use it.
-- Tuning by hand (any receiver) or by **Hamlib CAT** over USB (any of 230 HF
+- Tuning by hand (any receiver) or by **Hamlib CAT** over USB (any of 229 HF
   radios). Receive only: no transmit command, RTS/DTR always held low; the
   radio's frequency and mode are put back afterwards.
 - Only WWV frequencies the selected radio can receive are offered, and every
-  tune is read back. Radios that tune only the ham bands (QRP Labs QMX) are
-  flagged as unable to hear WWV.
+  tune is read back. The QRP Labs QMX is left out of the list: it only tunes
+  the ham bands, so it can't hear WWV.
 - Tested on real WWV: Tecsun PL-368 over its speaker into the phone mic, and
   FT-857D over Hamlib with a DigiRig, agree to within a millisecond.
 - Clicks are told apart from ticks (a DigiRig's sound card picks up faint

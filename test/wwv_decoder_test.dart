@@ -290,12 +290,12 @@ void main() {
     });
   });
 
-  test('the QMX tunes only ham bands, so no WWV frequency is reachable', () {
-    final qmx = kHamBandOnlyRadios[kRigModelQmx]!;
+  test('band check: inside, outside, and unknown ranges', () {
+    const hamOnly = [(3.5e6, 4.0e6), (10.1e6, 10.15e6)];
     for (final hz in kWwvFrequenciesHz) {
-      expect(RigControl.covers(qmx, hz), isFalse, reason: '$hz');
+      expect(RigControl.covers(hamOnly, hz), isFalse, reason: '$hz');
     }
-    expect(RigControl.covers(qmx, 3573000), isTrue);
+    expect(RigControl.covers(hamOnly, 3573000), isTrue);
     expect(RigControl.covers(const [], 10000000), isTrue); // unknown: allow
   });
 

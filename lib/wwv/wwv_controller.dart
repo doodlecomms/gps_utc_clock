@@ -233,7 +233,7 @@ class WwvController extends ChangeNotifier {
   }
 
   /// Tunes to [hz] and checks the radio really went there: some radios
-  /// (the QMX, for one) quietly ignore a frequency they can't receive.
+  /// (ones that tune only the ham bands) quietly ignore a frequency they can't receive.
   Future<void> _tune(int hz) async {
     final ranges = await rig.rxRanges(rig.connectedModel);
     if (!RigControl.covers(ranges, hz)) {

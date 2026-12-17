@@ -1,10 +1,13 @@
 import 'package:flutter/material.dart';
 
+import 'clock_correction.dart';
 import 'clock_screen.dart';
 import 'gps_time_controller.dart';
+import 'rig/rig_control.dart';
 import 'settings_service.dart';
 import 'utc_overlay.dart';
 import 'utc_overlay_controller.dart';
+import 'wwv/wwv_controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,8 +30,11 @@ class GpsUtcClockApp extends StatefulWidget {
 class _GpsUtcClockAppState extends State<GpsUtcClockApp> {
   final SettingsService _settings = SettingsService();
   final GpsTimeController _gps = GpsTimeController();
+  final RigControl _rig = RigControl();
+  late final WwvController _wwv = WwvController(_settings, _rig);
+  late final ClockCorrection _clock = ClockCorrection(_gps, _wwv);
   late final UtcOverlayController _overlay = UtcOverlayController(
-    _gps,
+    _clock,
     _settings,
   );
 
@@ -41,6 +47,10 @@ class _GpsUtcClockAppState extends State<GpsUtcClockApp> {
   @override
   void dispose() {
     _overlay.dispose();
+    _clock.dispose();
+    _wwv.dispose();
+    _rig.disconnect();
+    _rig.dispose();
     _gps.dispose();
     _settings.dispose();
     super.dispose();
@@ -66,7 +76,14 @@ class _GpsUtcClockAppState extends State<GpsUtcClockApp> {
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),
           themeMode: _settings.themeMode,
-          home: ClockScreen(settings: _settings, gps: _gps, overlay: _overlay),
+          home: ClockScreen(
+            settings: _settings,
+            gps: _gps,
+            wwv: _wwv,
+            rig: _rig,
+            clock: _clock,
+            overlay: _overlay,
+          ),
         );
       },
     );

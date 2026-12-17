@@ -3,6 +3,13 @@
 // sample/wwv-capture.wav, https://github.com/thetechprepper/et-wwv). The
 // recording time is unknown, so it is fed with a made-up start time: what is
 // checked is that the ticks, minute tones and time code are all found.
+//
+// A session saved by a debug build (files/wwv-last.wav + wwv-last.csv, see
+// _SessionRecorder in wwv_controller.dart) replays with the phone's own
+// buffer timestamps when WWV_REAL_CSV points at the .csv:
+//   adb exec-out run-as com.k1jsc.gps_utc_clock.dev cat files/wwv-last.wav > s.wav
+//   adb exec-out run-as com.k1jsc.gps_utc_clock.dev cat files/wwv-last.csv > s.csv
+//   WWV_REAL_WAV=s.wav WWV_REAL_CSV=s.csv flutter test test/wwv_real_recording_test.dart
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -36,14 +43,28 @@ import 'package:gps_utc_clock/wwv/wwv_decoder.dart';
 
 void main() {
   final path = Platform.environment['WWV_REAL_WAV'];
+  final csv = Platform.environment['WWV_REAL_CSV'];
   test('real WWV recording', () {
     final (rate, x) = readWav(path!);
-    final t0 = DateTime.utc(2026, 1, 1, 0, 0, 0).microsecondsSinceEpoch;
+    var t0 = DateTime.utc(2026, 1, 1, 0, 0, 0).microsecondsSinceEpoch;
     final dec = WwvDecoder(sampleRate: rate);
-    final block = rate ~/ 10;
-    for (var n = 0; n < x.length; n += block) {
-      final end = n + block > x.length ? x.length : n + block;
-      dec.add(Float32List.sublistView(x, n, end), t0 + (n * 1e6 / rate).round());
+    if (csv != null) {
+      // the phone's buffers, with its own wall-clock stamps
+      final rows = File(csv).readAsLinesSync().skip(1).where((l) => l.isNotEmpty);
+      var first = true;
+      for (final row in rows) {
+        final f = row.split(',');
+        final start = int.parse(f[0]), n = int.parse(f[1]), wall = int.parse(f[2]);
+        if (first) t0 = wall;
+        first = false;
+        dec.add(Float32List.sublistView(x, start, start + n), wall);
+      }
+    } else {
+      final block = rate ~/ 10;
+      for (var n = 0; n < x.length; n += block) {
+        final end = n + block > x.length ? x.length : n + block;
+        dec.add(Float32List.sublistView(x, n, end), t0 + (n * 1e6 / rate).round());
+      }
     }
     final r = dec.analyse();
     // ignore: avoid_print
@@ -55,6 +76,7 @@ void main() {
         '  error vs made-up start ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s');
     expect(r.ok, isTrue, reason: r.reason);
     expect(r.minuteFound, isTrue);
+    if (csv != null) return; // a phone session: the numbers above are the point
     expect(r.bcd, isNotNull, reason: 'time code not read');
     // Where in the file the minute the time code names began: the true time
     // at the start of the file is t0 - error.

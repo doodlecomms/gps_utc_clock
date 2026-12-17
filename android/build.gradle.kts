@@ -2,6 +2,8 @@ allprojects {
     repositories {
         google()
         mavenCentral()
+        // usb-serial-for-android
+        maven { url = uri("https://jitpack.io") }
     }
 }
 

@@ -1,0 +1,587 @@
+/// One WWV time sync: picks the audio input, tunes the radio (by hand, or
+/// through Hamlib CAT), listens, decodes, and decides whether the result is
+/// trustworthy enough to correct the displayed clock.
+library;
+
+import 'dart:async';
+import 'dart:io';
+import 'dart:math' as math;
+
+import 'package:flutter/foundation.dart';
+
+import '../audio/audio_input.dart';
+import '../rig/rig_control.dart';
+import '../settings_service.dart';
+import 'wwv_decoder.dart';
+import 'wwv_signal.dart';
+
+enum WwvPhase { idle, tuning, scanning, listening, done, failed }
+
+/// A finished WWV measurement.
+@immutable
+class WwvSyncInfo {
+  const WwvSyncInfo({
+    required this.performedAt,
+    required this.errorS,
+    required this.check,
+    required this.snr,
+    required this.spreadMs,
+    required this.station,
+    required this.freqHz,
+    required this.bcd,
+    required this.practice,
+    required this.practiceTrueErrorS,
+    required this.pathDelayS,
+    required this.delayMs,
+    required this.secondsHeard,
+    required this.applied,
+    required this.note,
+  });
+
+  /// Device wall-clock time the sync finished (for "x min ago").
+  final DateTime performedAt;
+
+  /// Phone clock minus true UTC, seconds (+ = phone fast).
+  final double errorS;
+  final WwvCheck check;
+  final double snr;
+  final double spreadMs;
+  final WwvStation station;
+  final int freqHz;
+  final WwvBcd? bcd;
+  final bool practice;
+  final double? practiceTrueErrorS;
+  final double pathDelayS;
+  final double delayMs;
+  final double secondsHeard;
+
+  /// Whether this result corrects the clock.
+  final bool applied;
+
+  /// Why it wasn't applied, or a remark.
+  final String note;
+
+  /// The correction to add to the phone clock: true UTC - phone.
+  Duration get offset => Duration(microseconds: (-errorS * 1e6).round());
+
+  WwvSyncInfo copyWith({bool? applied, String? note}) => WwvSyncInfo(
+    performedAt: performedAt,
+    errorS: errorS,
+    check: check,
+    snr: snr,
+    spreadMs: spreadMs,
+    station: station,
+    freqHz: freqHz,
+    bcd: bcd,
+    practice: practice,
+    practiceTrueErrorS: practiceTrueErrorS,
+    pathDelayS: pathDelayS,
+    delayMs: delayMs,
+    secondsHeard: secondsHeard,
+    applied: applied ?? this.applied,
+    note: note ?? this.note,
+  );
+
+  String get checkText => switch (check) {
+    WwvCheck.date => 'time code read (minute, hour, date checked)',
+    WwvCheck.seconds => 'minute tone heard (whole seconds checked)',
+    WwvCheck.fraction => 'fraction of a second only',
+  };
+}
+
+class WwvController extends ChangeNotifier {
+  WwvController(this.settings, this.rig);
+
+  final SettingsService settings;
+  final RigControl rig;
+
+  static const Duration analyseEvery = Duration(seconds: 2);
+  static const double maxListenS = 135;
+  static const double scanDwellS = 10;
+  static const double goodScanSnr = 20;
+
+  /// Whole seconds from the minute tone alone are only trusted this far:
+  /// beyond, the clock could be a whole minute out, so wait for the time code.
+  static const double secondsOnlyMaxS = 2.0;
+
+  WwvPhase phase = WwvPhase.idle;
+  String status = '';
+  String? error;
+  bool practice = false;
+  double? practiceError;
+  DateTime? _listenStart;
+  double levelDbfs = -120;
+  double tickSnr = 0;
+  List<double> fold = const [];
+  WwvResult? live;
+  int freqHz = 0;
+  String modeName = '';
+  String audioLabel = '';
+  final List<(int, double)> scan = [];
+
+  /// The result that currently corrects the clock (not practice).
+  WwvSyncInfo? lastSync;
+
+  /// The last finished attempt, applied or not (practice included).
+  WwvSyncInfo? lastResult;
+
+  bool get busy =>
+      phase == WwvPhase.tuning || phase == WwvPhase.scanning || phase == WwvPhase.listening;
+  double get listenedS =>
+      _listenStart == null ? 0 : DateTime.now().difference(_listenStart!).inMilliseconds / 1000;
+  Duration get offset => lastSync?.offset ?? Duration.zero;
+  bool get isSynced => lastSync != null;
+  Duration? get timeSinceSync =>
+      lastSync == null ? null : DateTime.now().difference(lastSync!.performedAt);
+
+  WwvAudioSource? _src;
+  StreamSubscription<AudioChunk>? _sub;
+  WwvDecoder? _dec;
+  _SessionRecorder? _rec;
+  Timer? _pttTimer;
+  bool _cancel = false;
+  bool _useNow = false;
+  String? _cancelReason;
+
+  // radio state from before we touched it
+  double? _savedFreq;
+  (int, int)? _savedMode;
+
+  void resetToSystemClock() {
+    lastSync = null;
+    notifyListeners();
+  }
+
+  /// Use a result that wasn't applied automatically ("Use anyway").
+  void applyResult(WwvSyncInfo info) {
+    if (info.practice) return;
+    lastSync = info.copyWith(applied: true, note: 'applied by hand');
+    lastResult = lastSync;
+    notifyListeners();
+  }
+
+  // ------------------------------------------------------------------ radio
+
+  Future<void> _ensureRig() async {
+    if (rig.connected) return;
+    status = 'Connecting to the radio…';
+    notifyListeners();
+    UsbSerialDevice? dev;
+    if (settings.rigModel != kRigModelDummy) {
+      final devices = await rig.usbDevices();
+      if (devices.isEmpty) {
+        throw RigException('No USB serial (CAT) cable found. Plug in the radio, or switch to Manual tuning.');
+      }
+      dev = devices.firstWhere((d) => d.key == settings.rigUsbKey, orElse: () => devices.first);
+      if (!dev.hasPermission && !await rig.requestUsbPermission(dev.deviceId)) {
+        throw RigException('USB permission for ${dev.name} was not given');
+      }
+      if (dev.key != settings.rigUsbKey) await settings.updateWwv(rigUsbKey: dev.key);
+    }
+    await rig.connect(model: settings.rigModel, device: dev, baud: settings.rigBaud);
+  }
+
+  Future<void> _saveRadio() async {
+    if (_savedFreq != null) return; // already saved (e.g. by listening first)
+    try {
+      _savedFreq = await rig.getFreq();
+    } on RigException {
+      _savedFreq = null;
+    }
+    try {
+      _savedMode = await rig.getMode();
+    } on RigException {
+      _savedMode = null;
+    }
+  }
+
+  /// Puts the radio back where it was before WWV listening began.
+  Future<void> restoreRadio() async {
+    final f = _savedFreq, m = _savedMode;
+    _savedFreq = null;
+    _savedMode = null;
+    if (!rig.connected || f == null) return;
+    try {
+      if (m != null && rig.canSetMode) await rig.setMode(m.$1, width: m.$2);
+      await rig.setFreq(f);
+    } on RigException catch (e) {
+      error ??= 'Could not put the radio back: ${e.message}';
+    }
+    notifyListeners();
+  }
+
+  Future<void> _tune(int hz) async {
+    await rig.setFreq(hz.toDouble());
+    var mode = rig.wwvMode();
+    if (rig.canSetMode) {
+      try {
+        await rig.setMode(mode);
+      } on RigException {
+        // the radio refused AM: USB on the carrier hears the ticks just as well
+        if (mode != RigMode.usb) {
+          mode = RigMode.usb;
+          try {
+            await rig.setMode(mode);
+          } on RigException {
+            mode = 0; // left as it was
+          }
+        }
+      }
+    }
+    freqHz = hz;
+    modeName = mode == 0 ? '' : RigMode.name(mode);
+  }
+
+  /// A frequency button: tune there now and just listen (Hamlib only). The
+  /// radio's own setting is saved first and put back after.
+  Future<void> listenOn(int hz) async {
+    await settings.updateWwv(freqHz: hz);
+    if (!settings.wwvTuneHamlib) {
+      freqHz = hz;
+      notifyListeners();
+      return;
+    }
+    try {
+      await _ensureRig();
+      await _saveRadio();
+      await _tune(hz);
+      error = null;
+    } on RigException catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  // ---------------------------------------------------------------- audio
+
+  Future<WwvAudioSource> _source() async {
+    final pick = settings.audioInput;
+    if (pick == 'practice') return PracticeAudioSource();
+    if (!await AudioInput.requestPermission()) {
+      throw RigException('Audio input permission is needed to hear WWV');
+    }
+    final devices = await AudioInput.devices();
+    AudioDevice? dev;
+    if (pick.isNotEmpty) {
+      for (final d in devices) {
+        if ('${d.typeName}:${d.name}' == pick) dev = d;
+      }
+    }
+    // no saved choice: a USB audio input (the radio) if one is plugged in
+    dev ??= devices.where((d) => d.usb).firstOrNull;
+    return DeviceAudioSource(device: dev);
+  }
+
+  void _resetDecoder(int fs) {
+    _dec = WwvDecoder(sampleRate: fs);
+    if (kDebugMode) _rec = _SessionRecorder(fs);
+    _listenStart = DateTime.now();
+    live = null;
+    fold = const [];
+    tickSnr = 0;
+  }
+
+  // ------------------------------------------------------------------ sync
+
+  Future<void> start() async {
+    if (busy) return;
+    _cancel = false;
+    _useNow = false;
+    _cancelReason = null;
+    error = null;
+    scan.clear();
+    live = null;
+    fold = const [];
+    tickSnr = 0;
+    levelDbfs = -120;
+    phase = WwvPhase.tuning;
+    status = 'Starting…';
+    notifyListeners();
+    try {
+      final src = await _source();
+      _src = src;
+      practice = src is PracticeAudioSource;
+      practiceError = practice ? (src as PracticeAudioSource).clockErrorS : null;
+      final useRig = !practice && settings.wwvTuneHamlib;
+      if (useRig) {
+        await _ensureRig();
+        await _saveRadio();
+        _startPttWatch();
+      }
+      final (fs, stream) = await src.start();
+      audioLabel = src.label;
+      _resetDecoder(fs);
+      _sub = stream.listen(
+        (c) {
+          _dec?.add(c.samples, c.wallUs);
+          if (kDebugMode) _rec?.add(c);
+          levelDbfs = _dec?.levelDbfs ?? -120;
+        },
+        onError: (Object e) => _stopWith('Audio stopped: $e'),
+      );
+
+      if (useRig) {
+        var hz = settings.wwvFreqHz;
+        if (hz == 0) {
+          hz = await _scan(fs);
+        } else if (hz != freqHz || modeName.isEmpty) {
+          await _tune(hz);
+        }
+        if (_cancel) throw _Cancelled();
+        _resetDecoder(fs); // start fresh on the chosen band
+      } else {
+        freqHz = practice ? 10000000 : settings.wwvFreqHz;
+        modeName = practice ? 'simulated' : '';
+      }
+
+      phase = WwvPhase.listening;
+      notifyListeners();
+      final r = await _listen();
+      _finish(r);
+    } on _Cancelled {
+      phase = WwvPhase.failed;
+      error = _cancelReason ?? 'Stopped';
+    } on RigException catch (e) {
+      phase = WwvPhase.failed;
+      error = e.message;
+    } catch (e) {
+      phase = WwvPhase.failed;
+      error = e.toString();
+    } finally {
+      _pttTimer?.cancel();
+      _pttTimer = null;
+      await _sub?.cancel();
+      _sub = null;
+      await _src?.stop();
+      _src = null;
+      if (kDebugMode) await _rec?.save();
+      if (settings.wwvTuneHamlib && !practice) await restoreRadio();
+      status = phase == WwvPhase.done ? 'Done' : (error ?? '');
+      notifyListeners();
+    }
+  }
+
+  void stop() => _stopWith('Stopped');
+
+  /// The minute tone is in: a result can be used without waiting for the
+  /// time code.
+  bool get canUseNow =>
+      phase == WwvPhase.listening && (live?.ok ?? false) && live!.minuteFound;
+
+  /// Stop listening and use what has been measured so far.
+  void useNow() {
+    if (canUseNow) _useNow = true;
+  }
+
+  void _stopWith(String reason) {
+    if (!busy) return;
+    _cancel = true;
+    _cancelReason ??= reason;
+  }
+
+  void _startPttWatch() {
+    if (!rig.canGetPtt) return;
+    _pttTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
+      if (await rig.getPtt() == true) {
+        _stopWith('The radio started transmitting: sync stopped and the radio put back');
+      }
+    });
+  }
+
+  Future<void> _sleep(double seconds) async {
+    final end = DateTime.now().add(Duration(milliseconds: (seconds * 1000).round()));
+    while (DateTime.now().isBefore(end)) {
+      if (_cancel) throw _Cancelled();
+      if (_useNow) return;
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+      notifyListeners(); // keeps the level meter and timer moving
+    }
+  }
+
+  /// Tries the WWV bands, best first for the time of day, ~10 s each; stops
+  /// at the first with clear ticks, else takes the best.
+  Future<int> _scan(int fs) async {
+    phase = WwvPhase.scanning;
+    (int, double)? best;
+    for (final hz in wwvFrequenciesBestFirst(DateTime.now().toUtc())) {
+      status = 'Trying ${formatMHz(hz)}…';
+      await _tune(hz);
+      _resetDecoder(fs);
+      notifyListeners();
+      await _sleep(scanDwellS);
+      final snr = math.max(_dec!.quickSnr(), _dec!.quickSnr(station: WwvStation.wwvh));
+      scan.add((hz, snr));
+      if (best == null || snr > best.$2) best = (hz, snr);
+      if (snr >= goodScanSnr) break;
+    }
+    final pick = best!.$1;
+    if (pick != freqHz) await _tune(pick);
+    return pick;
+  }
+
+  Future<WwvResult> _listen() async {
+    WwvResult? r;
+    while (true) {
+      await _sleep(analyseEvery.inMilliseconds / 1000);
+      final dec = _dec!;
+      r = dec.analyse(grid: settings.grid, extraDelayS: settings.wwvDelayMs / 1000);
+      live = r;
+      final station = r.ok ? r.station : WwvStation.wwv;
+      tickSnr = r.wwv == null ? dec.quickSnr() : math.max(r.wwv!.snr, r.wwvh?.snr ?? 0);
+      fold = dec.liveFold(station: station);
+      final t = listenedS;
+      status = _liveStatus(r, t);
+      notifyListeners();
+      if (_useNow && r.ok && r.minuteFound) break;
+      _useNow = false;
+      if (_goodEnough(r, t)) break;
+      if (t >= maxListenS || dec.full) break;
+      if (t >= 60 && tickSnr < 6) break; // nothing there: don't wait 2 minutes
+    }
+    return r;
+  }
+
+  String _liveStatus(WwvResult r, double t) {
+    final secs = '${t.round()} s';
+    if (!r.ok) return 'Listening $secs — ${r.reason}';
+    if (!r.minuteFound) return 'Listening $secs — ticks found, waiting for the minute tone';
+    if (r.check == WwvCheck.seconds && r.clockErrorS.abs() > secondsOnlyMaxS) {
+      return 'Listening $secs — big error: reading the time code to be sure';
+    }
+    if (r.check == WwvCheck.seconds) return 'Listening $secs — minute tone heard, settling';
+    return 'Listening $secs — time code read';
+  }
+
+  bool _goodEnough(WwvResult r, double t) {
+    if (t < 25 || !r.ok || !r.minuteFound) return false;
+    final fit = r.station == WwvStation.wwv ? r.wwv! : r.wwvh!;
+    if (fit.chunksUsed < 3 || fit.spreadMs > 2.0) return false;
+    // The target is the right time to well under 2 s. The ticks give the
+    // fraction to about a millisecond and the minute tone the whole seconds,
+    // so a small error needs nothing more; anything bigger waits for the time
+    // code to confirm the minute, hour and date.
+    if (r.check == WwvCheck.date) return true;
+    return r.check == WwvCheck.seconds && r.clockErrorS.abs() <= secondsOnlyMaxS;
+  }
+
+  void _finish(WwvResult r) {
+    if (!r.ok) {
+      phase = WwvPhase.failed;
+      error = 'No result: ${r.reason}';
+      return;
+    }
+    var apply = !practice;
+    var note = '';
+    if (r.check == WwvCheck.fraction) {
+      apply = false;
+      note = 'The minute tone wasn\'t heard, so only the fraction of a second is known.';
+    } else if (r.check == WwvCheck.seconds && r.clockErrorS.abs() > secondsOnlyMaxS) {
+      apply = false;
+      note = 'The time code wasn\'t read: the minute tone alone can\'t tell a clock '
+          '${r.clockErrorS.abs().round()} s off from one a whole minute further. '
+          'Use it only if you know the clock is within 30 s.';
+    }
+    if (practice) note = 'Practice: the clock correction is not changed.';
+    final info = WwvSyncInfo(
+      performedAt: DateTime.now(),
+      errorS: r.clockErrorS,
+      check: r.check,
+      snr: r.snr,
+      spreadMs: r.spreadMs,
+      station: r.station,
+      freqHz: freqHz,
+      bcd: r.bcd,
+      practice: practice,
+      practiceTrueErrorS: practiceError,
+      pathDelayS: r.pathDelayS,
+      delayMs: settings.wwvDelayMs,
+      secondsHeard: r.secondsHeard,
+      applied: apply,
+      note: note,
+    );
+    lastResult = info;
+    if (apply) lastSync = info;
+    phase = WwvPhase.done;
+  }
+
+  /// Calibrate the radio + sound card delay against a GPS measurement taken
+  /// while nothing changed the phone clock: whatever WWV still disagrees by
+  /// is delay the decoder didn't know about. Returns the new delay (ms).
+  Future<double?> calibrateAgainst(double gpsErrorS) async {
+    final r = lastResult;
+    if (r == null || r.practice || r.check == WwvCheck.fraction) return null;
+    final residualMs = (r.errorS - gpsErrorS) * 1000;
+    final newDelay = (r.delayMs + residualMs).clamp(-50.0, 500.0);
+    await settings.updateWwv(delayMs: (newDelay * 10).roundToDouble() / 10);
+    return settings.wwvDelayMs;
+  }
+
+  @override
+  void dispose() {
+    _cancel = true;
+    _pttTimer?.cancel();
+    _sub?.cancel();
+    _src?.stop();
+    super.dispose();
+  }
+}
+
+class _Cancelled implements Exception {}
+
+/// Debug builds only: keeps the session's audio and buffer timestamps and
+/// writes them to the app's files dir (wwv-last.wav + wwv-last.csv), so a
+/// session can be pulled with `adb exec-out run-as <app id> cat files/...`
+/// and replayed through the decoder (test/wwv_real_recording_test.dart).
+class _SessionRecorder {
+  _SessionRecorder(this.fs);
+  final int fs;
+  final List<AudioChunk> chunks = [];
+  int _n = 0;
+
+  void add(AudioChunk c) {
+    if (_n > fs * 300) return;
+    chunks.add(c);
+    _n += c.samples.length;
+  }
+
+  Future<void> save() async {
+    if (chunks.isEmpty) return;
+    try {
+      final dir = await AudioInput.filesDir();
+      if (dir == null) return;
+      final data = ByteData(44 + _n * 2);
+      void tag(int o, String t) {
+        for (var i = 0; i < 4; i++) {
+          data.setUint8(o + i, t.codeUnitAt(i));
+        }
+      }
+
+      tag(0, 'RIFF');
+      data.setUint32(4, 36 + _n * 2, Endian.little);
+      tag(8, 'WAVE');
+      tag(12, 'fmt ');
+      data.setUint32(16, 16, Endian.little);
+      data.setUint16(20, 1, Endian.little);
+      data.setUint16(22, 1, Endian.little);
+      data.setUint32(24, fs, Endian.little);
+      data.setUint32(28, fs * 2, Endian.little);
+      data.setUint16(32, 2, Endian.little);
+      data.setUint16(34, 16, Endian.little);
+      tag(36, 'data');
+      data.setUint32(40, _n * 2, Endian.little);
+      final csv = StringBuffer('first_sample,samples,wall_us,hw\n');
+      var k = 0;
+      for (final c in chunks) {
+        csv.writeln('$k,${c.samples.length},${c.wallUs},${c.hwTimestamp ? 1 : 0}');
+        for (final v in c.samples) {
+          data.setInt16(44 + k * 2, (v.clamp(-1.0, 1.0) * 32767).round(), Endian.little);
+          k++;
+        }
+      }
+      await File('$dir/wwv-last.wav').writeAsBytes(data.buffer.asUint8List());
+      await File('$dir/wwv-last.csv').writeAsString(csv.toString());
+    } catch (_) {
+      // debugging aid only
+    }
+  }
+}

@@ -11,6 +11,18 @@
         android:name="android.hardware.location.gps"
         android:required="false" />
 
+    <!-- WWV time sync: listens to the radio's audio (USB audio from the rig, or
+         the microphone). Audio never leaves the phone. -->
+    <uses-permission android:name="android.permission.RECORD_AUDIO" />
+
+    <!-- Hamlib rig control talks to the radio over a USB serial (CAT) cable. -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.microphone"
+        android:required="false" />
+
     <!-- Floating "trusted UTC" chip that can be shown over other apps (e.g. JS8Call).
          Optional: only used after the user turns the overlay on in Settings. -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
@@ -19,7 +31,7 @@
     <uses-permission android:name="android.permission.WAKE_LOCK" />
 
     <application
-        android:label="GPS UTC Clock"
+        android:label="${appLabel}"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">
         <activity

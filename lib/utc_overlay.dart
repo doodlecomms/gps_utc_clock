@@ -54,6 +54,7 @@ class _UtcChipState extends State<_UtcChip> {
 
   Duration _offset = Duration.zero;
   bool _synced = false;
+  String _source = 'GPS';
   DateTime? _syncedAt;
   bool _expanded = false;
 
@@ -76,6 +77,7 @@ class _UtcChipState extends State<_UtcChip> {
             milliseconds: (event['offsetMs'] as num?)?.toInt() ?? 0,
           );
           _synced = event['synced'] == true;
+          _source = (event['source'] as String?) ?? 'GPS';
           final ms = (event['syncedAtMs'] as num?)?.toInt();
           _syncedAt = ms == null
               ? null
@@ -184,7 +186,7 @@ class _UtcChipState extends State<_UtcChip> {
                   const SizedBox(height: 3),
                   Text(
                     _synced
-                        ? 'GPS-synced · ${_syncedAt == null ? 'now' : formatAgo(DateTime.now().difference(_syncedAt!))}'
+                        ? '$_source-synced · ${_syncedAt == null ? 'now' : formatAgo(DateTime.now().difference(_syncedAt!))}'
                         : 'System clock · not GPS-verified',
                     style: TextStyle(fontSize: 11, color: accent),
                   ),

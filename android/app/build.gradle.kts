@@ -25,9 +25,30 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["appLabel"] = "GPS UTC Clock"
+    }
+
+    // Hamlib rig control for WWV sync (cpp/rig-hamlib.c + jniLibs/<abi>/libhamlib.so)
+    externalNativeBuild {
+        cmake {
+            path = file("src/main/cpp/CMakeLists.txt")
+            version = "3.22.1"
+        }
+    }
+
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
     }
 
     buildTypes {
+        debug {
+            // Installs next to the released app instead of clashing with its signature
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            manifestPlaceholders["appLabel"] = "UTC Clock (dev)"
+        }
         release {
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
@@ -44,4 +65,9 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    // USB serial (CAT) cables for Hamlib: CDC-ACM (QMX), FTDI, CP210x, CH34x, PL2303
+    implementation("com.github.mik3y:usb-serial-for-android:3.11.0")
 }

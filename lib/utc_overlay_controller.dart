@@ -5,7 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 
-import 'gps_time_controller.dart';
+import 'clock_correction.dart';
 import 'settings_service.dart';
 import 'utc_overlay.dart';
 
@@ -16,14 +16,14 @@ import 'utc_overlay.dart';
 /// Android-only. On other platforms every method is a no-op and [supported] is
 /// false (there is no equivalent to `SYSTEM_ALERT_WINDOW` on iOS).
 class UtcOverlayController extends ChangeNotifier {
-  UtcOverlayController(this._gps, this._settings) {
+  UtcOverlayController(this._clock, this._settings) {
     if (supported) {
-      _gps.addListener(_pushIfActive);
+      _clock.addListener(_pushIfActive);
       _overlaySub = FlutterOverlayWindow.overlayListener.listen(_onMessage);
     }
   }
 
-  final GpsTimeController _gps;
+  final ClockCorrection _clock;
   final SettingsService _settings;
   StreamSubscription<dynamic>? _overlaySub;
   Timer? _rePushTimer;
@@ -123,9 +123,10 @@ class UtcOverlayController extends ChangeNotifier {
   void _pushIfActive() {
     if (!_active) return;
     FlutterOverlayWindow.shareData({
-      'offsetMs': _gps.offset.inMilliseconds,
-      'synced': _gps.isSynced,
-      'syncedAtMs': _gps.lastSync?.performedAt.millisecondsSinceEpoch,
+      'offsetMs': _clock.offset.inMilliseconds,
+      'synced': _clock.isSynced,
+      'source': _clock.sourceLabel,
+      'syncedAtMs': _clock.syncedAt?.millisecondsSinceEpoch,
     });
   }
 
@@ -141,7 +142,7 @@ class UtcOverlayController extends ChangeNotifier {
   void dispose() {
     if (supported) {
       _rePushTimer?.cancel();
-      _gps.removeListener(_pushIfActive);
+      _clock.removeListener(_pushIfActive);
       _overlaySub?.cancel();
     }
     super.dispose();

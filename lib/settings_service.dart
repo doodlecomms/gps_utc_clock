@@ -36,6 +36,7 @@ class SettingsService extends ChangeNotifier {
     _localUse24h = prefs.getBool(_kLocalUse24h) ?? false;
     _themeMode = _parseThemeMode(prefs.getString(_kThemeMode));
     _overlayEnabled = prefs.getBool(_kOverlayEnabled) ?? false;
+    await loadWwv();
     _loaded = true;
     notifyListeners();
   }
@@ -62,6 +63,82 @@ class SettingsService extends ChangeNotifier {
     notifyListeners();
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_kOverlayEnabled, value);
+  }
+
+  // ------------------------------------------------------------ WWV sync
+
+  static const _kWwvTuneHamlib = 'wwv_tune_hamlib';
+  static const _kRigModel = 'rig_model';
+  static const _kRigBaud = 'rig_baud';
+  static const _kRigUsbKey = 'rig_usb_key';
+  static const _kAudioInput = 'wwv_audio_input';
+  static const _kGrid = 'grid_square';
+  static const _kWwvDelayMs = 'wwv_delay_ms';
+  static const _kWwvFreq = 'wwv_freq_hz';
+
+  /// Tune the radio through Hamlib (CAT); false = the user tunes by hand.
+  bool wwvTuneHamlib = false;
+
+  /// Hamlib rig model (default QRP Labs QMX) and serial speed (0 = fastest).
+  int rigModel = 2057;
+  int rigBaud = 0;
+
+  /// The USB serial adapter last used, as "vendor:product" (hex).
+  String rigUsbKey = '';
+
+  /// Audio input for WWV: '' = default, 'practice', or "type:name".
+  String audioInput = '';
+
+  /// Maidenhead grid square, for the path delay from WWV.
+  String grid = '';
+
+  /// Radio + sound card delay, from calibration (ms).
+  double wwvDelayMs = 0;
+
+  /// Last WWV frequency picked (0 = automatic).
+  int wwvFreqHz = 0;
+
+  Future<void> loadWwv() async {
+    final p = await SharedPreferences.getInstance();
+    wwvTuneHamlib = p.getBool(_kWwvTuneHamlib) ?? false;
+    rigModel = p.getInt(_kRigModel) ?? 2057;
+    rigBaud = p.getInt(_kRigBaud) ?? 0;
+    rigUsbKey = p.getString(_kRigUsbKey) ?? '';
+    audioInput = p.getString(_kAudioInput) ?? '';
+    grid = p.getString(_kGrid) ?? '';
+    wwvDelayMs = p.getDouble(_kWwvDelayMs) ?? 0;
+    wwvFreqHz = p.getInt(_kWwvFreq) ?? 0;
+  }
+
+  /// Changes any WWV setting and saves them all.
+  Future<void> updateWwv({
+    bool? tuneHamlib,
+    int? rigModel,
+    int? rigBaud,
+    String? rigUsbKey,
+    String? audioInput,
+    String? grid,
+    double? delayMs,
+    int? freqHz,
+  }) async {
+    if (tuneHamlib != null) wwvTuneHamlib = tuneHamlib;
+    if (rigModel != null) this.rigModel = rigModel;
+    if (rigBaud != null) this.rigBaud = rigBaud;
+    if (rigUsbKey != null) this.rigUsbKey = rigUsbKey;
+    if (audioInput != null) this.audioInput = audioInput;
+    if (grid != null) this.grid = grid.trim().toUpperCase();
+    if (delayMs != null) wwvDelayMs = delayMs;
+    if (freqHz != null) wwvFreqHz = freqHz;
+    notifyListeners();
+    final p = await SharedPreferences.getInstance();
+    await p.setBool(_kWwvTuneHamlib, wwvTuneHamlib);
+    await p.setInt(_kRigModel, this.rigModel);
+    await p.setInt(_kRigBaud, this.rigBaud);
+    await p.setString(_kRigUsbKey, this.rigUsbKey);
+    await p.setString(_kAudioInput, this.audioInput);
+    await p.setString(_kGrid, this.grid);
+    await p.setDouble(_kWwvDelayMs, wwvDelayMs);
+    await p.setInt(_kWwvFreq, wwvFreqHz);
   }
 
   static ThemeMode _parseThemeMode(String? name) => switch (name) {

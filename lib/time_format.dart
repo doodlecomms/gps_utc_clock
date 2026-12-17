@@ -45,3 +45,14 @@ String formatOffset(Duration offset) {
   if (abs < 1000) return '$sign$abs ms';
   return '$sign${(abs / 1000).toStringAsFixed(2)} s';
 }
+
+/// How the phone's system clock compares with true UTC, given the correction
+/// [offset] (true UTC − system clock): "system clock 215 ms slow",
+/// "system clock 1.30 s fast", or "system clock on time".
+String describeSystemClock(Duration offset) {
+  final ms = offset.inMilliseconds;
+  if (ms == 0) return 'system clock on time';
+  final abs = ms.abs();
+  final amount = abs < 1000 ? '$abs ms' : '${(abs / 1000).toStringAsFixed(2)} s';
+  return 'system clock $amount ${ms > 0 ? 'slow' : 'fast'}';
+}

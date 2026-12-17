@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.3.0
+
+- **WWV time sync**: check the phone clock against WWV/WWVH on a shortwave
+  radio when GPS can't see the sky. Ticks, minute tone and the BCD time code
+  are decoded on the phone. The result shows how far off the system clock is,
+  and the app's clocks and floating chip use it.
+- Tuning by hand (any receiver) or by **Hamlib CAT** over USB (QRP Labs QMX,
+  Yaesu FT-857D, or any Hamlib radio). Receive only; the radio's frequency and
+  mode are put back afterwards.
+- **Practice** mode with simulated WWV, no radio needed.
+- The main screen, sync panel and floating chip now say where the time came
+  from (GPS or WWV) and whether the system clock is fast or slow.
+- Debug builds install as a separate app (`.dev`) beside the release.
+
 ## 1.2.0
 
 - **Landscape** genuinely works now — UTC and LOCAL side by side, sync panel and

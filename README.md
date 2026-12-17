@@ -124,6 +124,50 @@ Settings → Timing → *Auto time sync*) without switching apps.
 - Turn it off from the same Settings switch. (An overlay window can't close
   itself, so there is no close button on the chip.)
 
+## WWV time sync (shortwave radio)
+
+No GPS sky view? **WWV Sync** checks the phone clock against NIST's time
+stations **WWV** (Fort Collins) and **WWVH** (Kauai) on 2.5, 5, 10, 15, 20
+and 25 MHz. Android won't let an app set the system clock, so, as with GPS,
+the app **shows how far off the system clock is** and corrects its own clocks
+and the floating chip. The main screen always says which source is in use
+("Time from GPS" or "Time from WWV 10 MHz") and whether the system clock is
+fast or slow, and by how much. Whichever source synced most recently wins.
+GPS keeps working exactly as before.
+
+**Tuning: two ways**
+
+- **Manual**: tune the radio yourself (AM, or USB on the carrier) and press
+  Start. Works with any receiver, e.g. a Tecsun PL-368 through a USB-C audio
+  adapter, or just the phone's mic next to the speaker.
+- **Hamlib CAT**: the app tunes the radio over its USB CAT cable with
+  [Hamlib](https://github.com/doodlecomms/hamlib-android), tries the bands
+  best-first for the time of day (Auto), then puts the radio's frequency and
+  mode back. Quick picks for the **QRP Labs QMX** (USB, since it has no AM)
+  and the **Yaesu FT-857D**; any Hamlib CAT radio can be chosen. It is
+  **receive only**: nothing in the app can key the transmitter, it never
+  drives RTS/DTR, and a sync stops at once if the radio reports transmit.
+
+**What it listens for** (NIST SP 250-67): the 5 ms second ticks (1000 Hz WWV,
+1200 Hz WWVH), the 800 ms minute tone, and the 100 Hz BCD time code (minute,
+hour, day, year). Ticks are averaged over many seconds to find the fraction
+of a second; the minute tone fixes the whole seconds; the time code confirms
+the minute and the date. An error over 2 s is only applied when the time code
+was read (otherwise "Use anyway"). A Maidenhead grid square adds the
+radio path delay from Fort Collins; a fixed radio and audio delay can be
+calibrated against a GPS sync. **Practice** mode plays simulated WWV with a
+random clock error, so the whole flow can be tried without a radio. It never
+changes the clock.
+
+The decoder is an independent implementation written from the NIST
+documentation. [WWVSync](https://github.com/HamRadioMadeSimple/WWVSync) and
+[et-wwv](https://github.com/thetechprepper/et-wwv) were the inspiration, and
+et-wwv's off-air sample recording is used as a test:
+
+```bash
+WWV_REAL_WAV=/path/to/wwv-capture.wav flutter test test/wwv_real_recording_test.dart
+```
+
 ## Trusted-time math
 
 `geolocator` alone exposes only the raw fix timestamp, not the monotonic clock, so
@@ -153,6 +197,14 @@ Both offset paths are pure functions (`gpsOffsetFromTrustedTime`,
 - `lib/time_format.dart` — hand-rolled (locale-free) formatters.
 - `lib/utc_overlay.dart` — the floating chip widget (runs in its own engine).
 - `lib/utc_overlay_controller.dart` — overlay permission / show-hide / offset feed.
+- `lib/clock_correction.dart` — the active correction: newest of GPS and WWV.
+- `lib/wwv/` — WWV signal constants, decoder, simulator, sync controller, screen.
+- `lib/audio/audio_input.dart` — audio inputs (USB audio / mic) and Practice source.
+- `lib/rig/rig_control.dart` — Hamlib rig control (Dart side).
+- `android/.../AudioCapture.kt` — 16-bit capture with hardware timestamps.
+- `android/.../RigChannel.kt`, `RigUsbSerial.kt`, `cpp/rig-hamlib.c` — Hamlib over USB serial.
+- `android/app/src/main/jniLibs/*/libhamlib.so` — Hamlib built by
+  [hamlib-android](https://github.com/doodlecomms/hamlib-android).
 - `tool/make_icon.py` — regenerates the launcher-icon assets from `assets/icon/GPS_UTC_icon.png`.
 - `android/app/src/main/AndroidManifest.xml` — location + `SYSTEM_ALERT_WINDOW` +
   foreground-service permissions.
@@ -204,4 +256,10 @@ Signing uses the debug key; swap in a real keystore
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+The APK also contains **Hamlib** (`libhamlib.so`), which is LGPL-2.1-or-later
+and is loaded as a separate shared library. Its source and build scripts are
+at [doodlecomms/hamlib-android](https://github.com/doodlecomms/hamlib-android);
+you may replace the library with your own build. USB serial support uses
+[usb-serial-for-android](https://github.com/mik3y/usb-serial-for-android) (MIT).
 

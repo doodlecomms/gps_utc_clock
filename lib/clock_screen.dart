@@ -2,10 +2,15 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import 'clock_correction.dart';
 import 'gps_time_controller.dart';
+import 'rig/rig_control.dart';
 import 'settings_service.dart';
 import 'time_format.dart';
 import 'utc_overlay_controller.dart';
+import 'wwv/wwv_controller.dart';
+import 'wwv/wwv_screen.dart';
+import 'wwv/wwv_signal.dart';
 
 /// The whole app is this one screen. A gear icon opens a settings bottom sheet.
 class ClockScreen extends StatefulWidget {
@@ -13,11 +18,17 @@ class ClockScreen extends StatefulWidget {
     super.key,
     required this.settings,
     required this.gps,
+    required this.wwv,
+    required this.rig,
+    required this.clock,
     required this.overlay,
   });
 
   final SettingsService settings;
   final GpsTimeController gps;
+  final WwvController wwv;
+  final RigControl rig;
+  final ClockCorrection clock;
   final UtcOverlayController overlay;
 
   @override
@@ -49,8 +60,22 @@ class _ClockScreenState extends State<ClockScreen> {
       isScrollControlled: true,
       builder: (_) => _SettingsSheet(
         settings: widget.settings,
-        gps: widget.gps,
+        clock: widget.clock,
         overlay: widget.overlay,
+      ),
+    );
+  }
+
+  void _openWwv() {
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WwvScreen(
+          settings: widget.settings,
+          wwv: widget.wwv,
+          rig: widget.rig,
+          gps: widget.gps,
+          clock: widget.clock,
+        ),
       ),
     );
   }
@@ -62,11 +87,14 @@ class _ClockScreenState extends State<ClockScreen> {
       animation: Listenable.merge([
         widget.settings,
         widget.gps,
+        widget.wwv,
+        widget.clock,
         widget.overlay,
       ]),
       builder: (context, _) {
         final gps = widget.gps;
-        final nowUtc = gps.trustedUtcNow();
+        final clock = widget.clock;
+        final nowUtc = clock.trustedUtcNow();
         final nowLocal = nowUtc.toLocal();
 
         return Scaffold(
@@ -125,8 +153,24 @@ class _ClockScreenState extends State<ClockScreen> {
                             child: CircularProgressIndicator(strokeWidth: 2.5),
                           )
                         : const Icon(Icons.satellite_alt),
-                    label: Text(gps.isSyncing ? 'Searching…' : 'Force GPS Fix'),
+                    label: Text(
+                      gps.isSyncing ? 'Searching…' : (wide ? 'Force GPS Fix' : 'GPS Fix'),
+                      maxLines: 1,
+                    ),
                   );
+                  final wwvButton = FilledButton.tonalIcon(
+                    onPressed: _openWwv,
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size.fromHeight(56),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    icon: Icon(widget.wwv.busy ? Icons.graphic_eq : Icons.radio),
+                    label: Text(widget.wwv.busy ? 'WWV…' : 'WWV Sync'),
+                  );
+                  final syncPanel = _SyncPanel(gps: gps, wwv: widget.wwv, clock: clock);
 
                   if (wide) {
                     // Landscape: clocks side by side, everything top-aligned and
@@ -136,7 +180,7 @@ class _ClockScreenState extends State<ClockScreen> {
                         mainAxisSize: MainAxisSize.min,
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          _TimeSourceBanner(gps: gps),
+                          _TimeSourceBanner(clock: clock),
                           const SizedBox(height: 16),
                           Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
@@ -159,9 +203,18 @@ class _ClockScreenState extends State<ClockScreen> {
                           // Wide screen: sync info and the button sit side by side.
                           Row(
                             children: [
-                              Expanded(child: _SyncPanel(gps: gps)),
+                              Expanded(child: syncPanel),
                               const SizedBox(width: 12),
-                              SizedBox(width: 260, child: forceButton),
+                              SizedBox(
+                                width: 260,
+                                child: Column(
+                                  children: [
+                                    forceButton,
+                                    const SizedBox(height: 8),
+                                    wwvButton,
+                                  ],
+                                ),
+                              ),
                             ],
                           ),
                         ],
@@ -174,7 +227,7 @@ class _ClockScreenState extends State<ClockScreen> {
                   return Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      _TimeSourceBanner(gps: gps),
+                      _TimeSourceBanner(clock: clock),
                       Expanded(
                         child: Center(
                           child: FittedBox(
@@ -190,9 +243,15 @@ class _ClockScreenState extends State<ClockScreen> {
                           ),
                         ),
                       ),
-                      _SyncPanel(gps: gps),
+                      syncPanel,
                       const SizedBox(height: 12),
-                      forceButton,
+                      Row(
+                        children: [
+                          Expanded(child: forceButton),
+                          const SizedBox(width: 10),
+                          Expanded(child: wwvButton),
+                        ],
+                      ),
                     ],
                   );
                 },
@@ -267,45 +326,47 @@ class _ClockBlock extends StatelessWidget {
 }
 
 class _TimeSourceBanner extends StatelessWidget {
-  const _TimeSourceBanner({required this.gps});
-  final GpsTimeController gps;
+  const _TimeSourceBanner({required this.clock});
+  final ClockCorrection clock;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final synced = gps.isSynced;
-    final text = synced
-        ? 'GPS-corrected  (${formatOffset(gps.offset)} vs system clock)'
-        : 'System clock  (not GPS-verified)';
+    final synced = clock.isSynced;
+    final String text;
+    final IconData icon;
+    switch (clock.source) {
+      case TimeSource.gps:
+        text = 'Time from GPS  ·  ${describeSystemClock(clock.offset)}';
+        icon = Icons.gps_fixed;
+      case TimeSource.wwv:
+        final hz = clock.wwv.lastSync?.freqHz ?? 0;
+        final band = hz > 0 ? ' ${formatMHz(hz)}' : '';
+        text = 'Time from WWV$band  ·  ${describeSystemClock(clock.offset)}';
+        icon = Icons.radio;
+      case TimeSource.none:
+        text = 'System clock  (not checked by GPS or WWV)';
+        icon = Icons.gps_off;
+    }
+    final fg = synced ? scheme.onPrimaryContainer : scheme.onSurfaceVariant;
     return Container(
       width: double.infinity,
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
       decoration: BoxDecoration(
-        color: synced
-            ? scheme.primaryContainer
-            : scheme.surfaceContainerHighest,
+        color: synced ? scheme.primaryContainer : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          Icon(
-            synced ? Icons.gps_fixed : Icons.gps_off,
-            size: 16,
-            color: synced ? scheme.onPrimaryContainer : scheme.onSurfaceVariant,
-          ),
+          Icon(icon, size: 16, color: fg),
           const SizedBox(width: 8),
           Flexible(
             child: Text(
               text,
               textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: 12,
-                color: synced
-                    ? scheme.onPrimaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
+              style: TextStyle(fontSize: 12, color: fg),
             ),
           ),
         ],
@@ -314,90 +375,113 @@ class _TimeSourceBanner extends StatelessWidget {
   }
 }
 
+/// Last GPS sync, last WWV sync, and how well they agree.
 class _SyncPanel extends StatelessWidget {
-  const _SyncPanel({required this.gps});
+  const _SyncPanel({required this.gps, required this.wwv, required this.clock});
   final GpsTimeController gps;
+  final WwvController wwv;
+  final ClockCorrection clock;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final sync = gps.lastSync;
+    final small = TextStyle(fontSize: 11, color: scheme.onSurfaceVariant);
+    final children = <Widget>[];
 
-    final String lastSyncLabel;
-    if (sync == null) {
-      lastSyncLabel = 'Last GPS sync: Never';
-    } else {
-      lastSyncLabel =
-          'Last GPS sync: ${formatAgo(gps.timeSinceSync ?? Duration.zero)}';
-    }
+    Widget row(IconData icon, String text, {bool active = false}) => Row(
+      children: [
+        Icon(icon, size: 16, color: active ? scheme.primary : scheme.onSurfaceVariant),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+        ),
+        if (active)
+          Text('in use', style: TextStyle(fontSize: 11, color: scheme.primary)),
+      ],
+    );
 
-    final children = <Widget>[
-      Row(
-        children: [
-          Icon(Icons.history, size: 16, color: scheme.onSurfaceVariant),
-          const SizedBox(width: 8),
-          Text(
-            lastSyncLabel,
-            style: const TextStyle(fontWeight: FontWeight.w600),
-          ),
-        ],
-      ),
-    ];
-
+    // ---- GPS
+    final g = gps.lastSync;
+    children.add(row(
+      Icons.satellite_alt,
+      g == null
+          ? 'GPS: never synced'
+          : 'GPS: ${formatAgo(gps.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(g.offset)}',
+      active: clock.source == TimeSource.gps,
+    ));
     if (gps.status == SyncStatus.searching) {
-      children.add(const SizedBox(height: 8));
-      children.add(
-        Row(
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 6, left: 24),
+        child: Row(
           children: [
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                gps.searchMessage,
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-            ),
-          ],
-        ),
-      );
-      children.add(
-        Padding(
-          padding: const EdgeInsets.only(top: 4, left: 24),
-          child: Text(
-            'Can take 30+ seconds outdoors. Will not fix indoors.',
-            style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-          ),
-        ),
-      );
-    } else if (gps.status == SyncStatus.error) {
-      children.add(const SizedBox(height: 8));
-      children.add(
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(Icons.error_outline, size: 16, color: scheme.error),
+            const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
             const SizedBox(width: 8),
             Expanded(
-              child: Text(
-                gps.error ?? 'GPS fix failed.',
-                style: TextStyle(color: scheme.error),
-              ),
+              child: Text('${gps.searchMessage}  (30+ s outdoors; won\'t fix indoors)', style: small),
             ),
           ],
         ),
-      );
-    } else if (sync != null) {
-      children.add(const SizedBox(height: 6));
-      children.add(
-        Text(
-          _detailLine(sync),
-          style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+      ));
+    } else if (gps.status == SyncStatus.error) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 4, left: 24),
+        child: Text(gps.error ?? 'GPS fix failed.', style: TextStyle(fontSize: 12, color: scheme.error)),
+      ));
+    } else if (g != null) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 2, left: 24),
+        child: Text(
+          [
+            'fix age ${g.fixAgeSeconds}s',
+            if (g.accuracyMeters != null) '±${g.accuracyMeters!.toStringAsFixed(0)} m',
+            g.source,
+          ].join('  ·  '),
+          style: small,
         ),
-      );
+      ));
+    }
+
+    // ---- WWV
+    children.add(const SizedBox(height: 8));
+    final w = wwv.lastSync;
+    children.add(row(
+      Icons.radio,
+      w == null
+          ? 'WWV: never synced'
+          : 'WWV: ${formatAgo(wwv.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(w.offset)}',
+      active: clock.source == TimeSource.wwv,
+    ));
+    if (wwv.busy) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 2, left: 24),
+        child: Text(wwv.status, style: small),
+      ));
+    } else if (w != null) {
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 2, left: 24),
+        child: Text(
+          [
+            if (w.freqHz > 0) formatMHz(w.freqHz),
+            w.station.label,
+            w.check.name == 'date' ? 'time code read' : (w.check.name == 'seconds' ? 'minute tone' : 'fraction only'),
+          ].join('  ·  '),
+          style: small,
+        ),
+      ));
+    }
+
+    // ---- agreement
+    final apart = clock.gpsVsWwv;
+    if (apart != null) {
+      final ms = apart.inMicroseconds.abs() / 1000;
+      final ok = ms <= 50;
+      children.add(Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: Text(
+          'GPS vs WWV: ${ms.toStringAsFixed(0)} ms apart ${ok ? '✓' : '(check the WWV delay setting)'}',
+          style: TextStyle(fontSize: 12, color: ok ? scheme.primary : scheme.error),
+        ),
+      ));
     }
 
     return Container(
@@ -407,40 +491,26 @@ class _SyncPanel extends StatelessWidget {
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: children,
-      ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
     );
-  }
-
-  String _detailLine(GpsSyncInfo s) {
-    final parts = <String>[
-      'offset ${formatOffset(s.offset)}',
-      'fix age ${s.fixAgeSeconds}s',
-      if (s.accuracyMeters != null)
-        'acc ±${s.accuracyMeters!.toStringAsFixed(0)} m',
-      s.source,
-    ];
-    return parts.join('  ·  ');
   }
 }
 
 class _SettingsSheet extends StatelessWidget {
   const _SettingsSheet({
     required this.settings,
-    required this.gps,
+    required this.clock,
     required this.overlay,
   });
 
   final SettingsService settings;
-  final GpsTimeController gps;
+  final ClockCorrection clock;
   final UtcOverlayController overlay;
 
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
-      animation: Listenable.merge([settings, gps, overlay]),
+      animation: Listenable.merge([settings, clock, overlay]),
       builder: (context, _) {
         return SafeArea(
           child: SingleChildScrollView(
@@ -520,11 +590,11 @@ class _SettingsSheet extends StatelessWidget {
                     onChanged: (_) => overlay.toggle(),
                   ),
                 ],
-                if (gps.isSynced) ...[
+                if (clock.isSynced) ...[
                   const Divider(height: 24),
                   OutlinedButton.icon(
                     onPressed: () {
-                      gps.resetToSystemClock();
+                      clock.resetToSystemClock();
                       Navigator.of(context).pop();
                     },
                     icon: const Icon(Icons.restart_alt),

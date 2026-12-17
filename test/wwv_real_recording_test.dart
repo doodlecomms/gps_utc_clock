@@ -50,11 +50,15 @@ void main() {
     final dec = WwvDecoder(sampleRate: rate);
     if (csv != null) {
       // the phone's buffers, with its own wall-clock stamps
-      final rows = File(csv).readAsLinesSync().skip(1).where((l) => l.isNotEmpty);
+      final rows = File(
+        csv,
+      ).readAsLinesSync().skip(1).where((l) => l.isNotEmpty);
       var first = true;
       for (final row in rows) {
         final f = row.split(',');
-        final start = int.parse(f[0]), n = int.parse(f[1]), wall = int.parse(f[2]);
+        final start = int.parse(f[0]),
+            n = int.parse(f[1]),
+            wall = int.parse(f[2]);
         if (first) t0 = wall;
         first = false;
         dec.add(Float32List.sublistView(x, start, start + n), wall);
@@ -63,17 +67,22 @@ void main() {
       final block = rate ~/ 10;
       for (var n = 0; n < x.length; n += block) {
         final end = n + block > x.length ? x.length : n + block;
-        dec.add(Float32List.sublistView(x, n, end), t0 + (n * 1e6 / rate).round());
+        dec.add(
+          Float32List.sublistView(x, n, end),
+          t0 + (n * 1e6 / rate).round(),
+        );
       }
     }
     final r = dec.analyse();
     // ignore: avoid_print
-    print('heard ${r.secondsHeard.toStringAsFixed(1)} s: ${r.summary()}\n'
-        '  WWV tick ${r.wwv?.snr.toStringAsFixed(1)} (spread ${r.wwv?.spreadMs.toStringAsFixed(2)} ms, '
-        '${r.wwv?.chunksUsed} chunks, drift ${r.wwv?.driftPpm.toStringAsFixed(1)} ppm), '
-        'WWVH tick ${r.wwvh?.snr.toStringAsFixed(1)}\n'
-        '  minute ${r.minuteFound} hour ${r.hourTone} suspect ${r.minuteSuspect} time code: ${r.bcd}\n'
-        '  error vs made-up start ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s');
+    print(
+      'heard ${r.secondsHeard.toStringAsFixed(1)} s: ${r.summary()}\n'
+      '  WWV tick ${r.wwv?.snr.toStringAsFixed(1)} (spread ${r.wwv?.spreadMs.toStringAsFixed(2)} ms, '
+      '${r.wwv?.chunksUsed} chunks, drift ${r.wwv?.driftPpm.toStringAsFixed(1)} ppm), '
+      'WWVH tick ${r.wwvh?.snr.toStringAsFixed(1)}\n'
+      '  minute ${r.minuteFound} hour ${r.hourTone} suspect ${r.minuteSuspect} time code: ${r.bcd}\n'
+      '  error vs made-up start ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s',
+    );
     expect(r.ok, isTrue, reason: r.reason);
     expect(r.minuteFound, isTrue);
     if (csv != null) return; // a phone session: the numbers above are the point

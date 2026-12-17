@@ -39,7 +39,9 @@ class _WwvScreenState extends State<WwvScreen> {
   List<RigModelEntry> _models = const [];
   String? _rigInfo;
   bool _rigBusy = false;
-  late final TextEditingController _grid = TextEditingController(text: widget.settings.grid);
+  late final TextEditingController _grid = TextEditingController(
+    text: widget.settings.grid,
+  );
   late final TextEditingController _delay = TextEditingController(
     text: widget.settings.wwvDelayMs.toStringAsFixed(1),
   );
@@ -102,9 +104,15 @@ class _WwvScreenState extends State<WwvScreen> {
       UsbSerialDevice? dev;
       if (s.rigModel != kRigModelDummy) {
         final devices = await rig.usbDevices();
-        if (devices.isEmpty) throw RigException('No USB serial (CAT) cable found');
-        dev = devices.firstWhere((d) => d.key == s.rigUsbKey, orElse: () => devices.first);
-        if (!dev.hasPermission && !await rig.requestUsbPermission(dev.deviceId)) {
+        if (devices.isEmpty) {
+          throw RigException('No USB serial (CAT) cable found');
+        }
+        dev = devices.firstWhere(
+          (d) => d.key == s.rigUsbKey,
+          orElse: () => devices.first,
+        );
+        if (!dev.hasPermission &&
+            !await rig.requestUsbPermission(dev.deviceId)) {
           throw RigException('USB permission was not given');
         }
         await s.updateWwv(rigUsbKey: dev.key);
@@ -122,7 +130,8 @@ class _WwvScreenState extends State<WwvScreen> {
     try {
       final f = await rig.getFreq();
       final (m, w) = await rig.getMode();
-      _rigInfo = 'Radio reports ${(f / 1e6).toStringAsFixed(4)} MHz ${RigMode.name(m)}'
+      _rigInfo =
+          'Radio reports ${(f / 1e6).toStringAsFixed(4)} MHz ${RigMode.name(m)}'
           '${w > 0 ? ' (${(w / 1000).toStringAsFixed(1)} kHz filter)' : ''}';
     } on RigException catch (e) {
       _rigInfo = 'Connected, but reading the radio failed: ${e.message}';
@@ -200,7 +209,9 @@ class _WwvScreenState extends State<WwvScreen> {
               children: [
                 _CurrentSource(clock: widget.clock),
                 const SizedBox(height: 12),
-                if (busy || wwv.phase == WwvPhase.done || wwv.phase == WwvPhase.failed) ...[
+                if (busy ||
+                    wwv.phase == WwvPhase.done ||
+                    wwv.phase == WwvPhase.failed) ...[
                   _LivePanel(wwv: wwv),
                   const SizedBox(height: 12),
                 ],
@@ -208,7 +219,8 @@ class _WwvScreenState extends State<WwvScreen> {
                   _ResultCard(
                     info: wwv.lastResult!,
                     wwv: wwv,
-                    canCalibrate: widget.gps.lastSync != null &&
+                    canCalibrate:
+                        widget.gps.lastSync != null &&
                         !wwv.lastResult!.practice &&
                         wwv.lastResult!.check != WwvCheck.fraction,
                     onCalibrate: _calibrate,
@@ -220,7 +232,10 @@ class _WwvScreenState extends State<WwvScreen> {
                     onPressed: wwv.useNow,
                     style: FilledButton.styleFrom(
                       minimumSize: const Size.fromHeight(56),
-                      textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
+                      textStyle: const TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                     icon: const Icon(Icons.check),
                     label: const Text('Stop & use result'),
@@ -231,11 +246,22 @@ class _WwvScreenState extends State<WwvScreen> {
                   onPressed: busy ? wwv.stop : _start,
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(56),
-                    textStyle: const TextStyle(fontSize: 18, fontWeight: FontWeight.w600),
-                    backgroundColor: busy ? Theme.of(context).colorScheme.error : null,
+                    textStyle: const TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    backgroundColor: busy
+                        ? Theme.of(context).colorScheme.error
+                        : null,
                   ),
                   icon: Icon(busy ? Icons.stop : Icons.play_arrow),
-                  label: Text(busy ? (wwv.canUseNow ? 'Cancel' : 'Stop') : (s.audioInput == 'practice' ? 'Start practice' : 'Start WWV sync')),
+                  label: Text(
+                    busy
+                        ? (wwv.canUseNow ? 'Cancel' : 'Stop')
+                        : (s.audioInput == 'practice'
+                              ? 'Start practice'
+                              : 'Start WWV sync'),
+                  ),
                 ),
                 const SizedBox(height: 20),
                 IgnorePointer(
@@ -258,7 +284,10 @@ class _WwvScreenState extends State<WwvScreen> {
 
   List<Widget> _setup(BuildContext context) {
     final theme = Theme.of(context);
-    final small = TextStyle(fontSize: 12, color: theme.colorScheme.onSurfaceVariant);
+    final small = TextStyle(
+      fontSize: 12,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
     final hamlib = s.wwvTuneHamlib;
     final practice = s.audioInput == 'practice';
 
@@ -267,8 +296,16 @@ class _WwvScreenState extends State<WwvScreen> {
       const SizedBox(height: 8),
       SegmentedButton<bool>(
         segments: const [
-          ButtonSegment(value: false, label: Text('Manual'), icon: Icon(Icons.tune)),
-          ButtonSegment(value: true, label: Text('Hamlib CAT'), icon: Icon(Icons.usb)),
+          ButtonSegment(
+            value: false,
+            label: Text('Manual'),
+            icon: Icon(Icons.tune),
+          ),
+          ButtonSegment(
+            value: true,
+            label: Text('Hamlib CAT'),
+            icon: Icon(Icons.usb),
+          ),
         ],
         selected: {hamlib},
         onSelectionChanged: (v) async {
@@ -301,9 +338,17 @@ class _WwvScreenState extends State<WwvScreen> {
             subtitle: Text(
               _usb.isEmpty
                   ? 'No USB serial device found — plug in the radio'
-                  : _usb.map((d) => d.key == s.rigUsbKey ? '${d.label} ✓' : d.label).join('\n'),
+                  : _usb
+                        .map(
+                          (d) =>
+                              d.key == s.rigUsbKey ? '${d.label} ✓' : d.label,
+                        )
+                        .join('\n'),
             ),
-            trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: _refreshRig),
+            trailing: IconButton(
+              icon: const Icon(Icons.refresh),
+              onPressed: _refreshRig,
+            ),
           ),
         Row(
           children: [
@@ -312,7 +357,12 @@ class _WwvScreenState extends State<WwvScreen> {
             DropdownButton<int>(
               value: s.rigBaud,
               items: const [0, 4800, 9600, 19200, 38400, 57600, 115200]
-                  .map((b) => DropdownMenuItem(value: b, child: Text(b == 0 ? 'Radio default' : '$b')))
+                  .map(
+                    (b) => DropdownMenuItem(
+                      value: b,
+                      child: Text(b == 0 ? 'Radio default' : '$b'),
+                    ),
+                  )
                   .toList(),
               onChanged: (b) async {
                 if (rig.connected) await rig.disconnect();
@@ -321,7 +371,9 @@ class _WwvScreenState extends State<WwvScreen> {
             ),
             const Spacer(),
             OutlinedButton(
-              onPressed: _rigBusy ? null : (rig.connected ? _readRig : _connectRig),
+              onPressed: _rigBusy
+                  ? null
+                  : (rig.connected ? _readRig : _connectRig),
               child: Text(rig.connected ? 'Read radio' : 'Test connection'),
             ),
           ],
@@ -330,7 +382,10 @@ class _WwvScreenState extends State<WwvScreen> {
           Padding(
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(
-              [if (rig.connected) 'Connected: ${rig.connectedLabel}', ?_rigInfo].join('\n'),
+              [
+                if (rig.connected) 'Connected: ${rig.connectedLabel}',
+                ?_rigInfo,
+              ].join('\n'),
               style: small,
             ),
           ),
@@ -368,7 +423,10 @@ class _WwvScreenState extends State<WwvScreen> {
         style: small,
       ),
       if (wwv.error != null && !wwv.busy && wwv.phase != WwvPhase.failed)
-        Text(wwv.error!, style: TextStyle(fontSize: 12, color: theme.colorScheme.error)),
+        Text(
+          wwv.error!,
+          style: TextStyle(fontSize: 12, color: theme.colorScheme.error),
+        ),
       const SizedBox(height: 16),
       Text('Audio input', style: theme.textTheme.titleMedium),
       const SizedBox(height: 4),
@@ -376,10 +434,19 @@ class _WwvScreenState extends State<WwvScreen> {
         isExpanded: true,
         value: _audioValue(),
         items: [
-          const DropdownMenuItem(value: '', child: Text('Automatic (USB audio if plugged in)')),
+          const DropdownMenuItem(
+            value: '',
+            child: Text('Automatic (USB audio if plugged in)'),
+          ),
           for (final d in _inputs)
-            DropdownMenuItem(value: '${d.typeName}:${d.name}', child: Text(d.label)),
-          const DropdownMenuItem(value: 'practice', child: Text('Practice (simulated WWV, no radio)')),
+            DropdownMenuItem(
+              value: '${d.typeName}:${d.name}',
+              child: Text(d.label),
+            ),
+          const DropdownMenuItem(
+            value: 'practice',
+            child: Text('Practice (simulated WWV, no radio)'),
+          ),
         ],
         onChanged: (v) => s.updateWwv(audioInput: v ?? ''),
         onTap: _refreshInputs,
@@ -417,7 +484,10 @@ class _WwvScreenState extends State<WwvScreen> {
           Expanded(
             child: TextField(
               controller: _delay,
-              keyboardType: const TextInputType.numberWithOptions(decimal: true, signed: true),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+                signed: true,
+              ),
               decoration: const InputDecoration(
                 labelText: 'Radio + audio delay',
                 suffixText: 'ms',
@@ -461,11 +531,15 @@ class _CurrentSource extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final text = switch (clock.source) {
       TimeSource.none => 'Clock is using the system clock (not checked)',
-      _ => 'Clock is using time from ${clock.sourceLabel} '
-          '(${formatAgo(DateTime.now().difference(clock.syncedAt!))}) · '
-          '${describeSystemClock(clock.offset)}',
+      _ =>
+        'Clock is using time from ${clock.sourceLabel} '
+            '(${formatAgo(DateTime.now().difference(clock.syncedAt!))}) · '
+            '${describeSystemClock(clock.offset)}',
     };
-    return Text(text, style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant));
+    return Text(
+      text,
+      style: TextStyle(fontSize: 13, color: scheme.onSurfaceVariant),
+    );
   }
 }
 
@@ -506,26 +580,46 @@ class _LivePanel extends StatelessWidget {
           ),
           if (wwv.busy) ...[
             const SizedBox(height: 10),
-            _Meter(label: 'Audio', value: level, text: '${wwv.levelDbfs.toStringAsFixed(0)} dBFS'),
+            _Meter(
+              label: 'Audio',
+              value: level,
+              text: '${wwv.levelDbfs.toStringAsFixed(0)} dBFS',
+            ),
             const SizedBox(height: 6),
-            _Meter(label: 'Ticks', value: ticks, text: wwv.tickSnr.toStringAsFixed(1)),
+            _Meter(
+              label: 'Ticks',
+              value: ticks,
+              text: wwv.tickSnr.toStringAsFixed(1),
+            ),
             if (wwv.listenedS > 0) ...[
               const SizedBox(height: 6),
               _Meter(
                 label: 'Time',
-                value: (wwv.listenedS / WwvController.maxListenS).clamp(0.0, 1.0),
+                value: (wwv.listenedS / WwvController.maxListenS).clamp(
+                  0.0,
+                  1.0,
+                ),
                 text: '${wwv.listenedS.round()} s',
               ),
             ],
           ],
           if (wwv.fold.isNotEmpty) ...[
             const SizedBox(height: 10),
-            Text('One second of audio, averaged (the tick should stand out as one spike)', style: small),
+            Text(
+              'One second of audio, averaged (the tick should stand out as one spike)',
+              style: small,
+            ),
             const SizedBox(height: 4),
             SizedBox(
               height: 60,
               width: double.infinity,
-              child: CustomPaint(painter: _FoldPainter(wwv.fold, scheme.primary, scheme.outlineVariant)),
+              child: CustomPaint(
+                painter: _FoldPainter(
+                  wwv.fold,
+                  scheme.primary,
+                  scheme.outlineVariant,
+                ),
+              ),
             ),
           ],
           if (wwv.scan.isNotEmpty) ...[
@@ -561,7 +655,10 @@ class _Meter extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Row(
     children: [
-      SizedBox(width: 48, child: Text(label, style: const TextStyle(fontSize: 12))),
+      SizedBox(
+        width: 48,
+        child: Text(label, style: const TextStyle(fontSize: 12)),
+      ),
       Expanded(
         child: ClipRRect(
           borderRadius: BorderRadius.circular(4),
@@ -570,7 +667,11 @@ class _Meter extends StatelessWidget {
       ),
       SizedBox(
         width: 72,
-        child: Text(text, textAlign: TextAlign.right, style: const TextStyle(fontSize: 12)),
+        child: Text(
+          text,
+          textAlign: TextAlign.right,
+          style: const TextStyle(fontSize: 12),
+        ),
       ),
     ],
   );
@@ -584,13 +685,20 @@ class _FoldPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final g = Paint()..color = grid..strokeWidth = 1;
-    canvas.drawLine(Offset(0, size.height - 0.5), Offset(size.width, size.height - 0.5), g);
+    final g = Paint()
+      ..color = grid
+      ..strokeWidth = 1;
+    canvas.drawLine(
+      Offset(0, size.height - 0.5),
+      Offset(size.width, size.height - 0.5),
+      g,
+    );
     final maxV = fold.fold<double>(1e-9, math.max);
     final path = Path();
     for (var i = 0; i < fold.length; i++) {
       final x = i / (fold.length - 1) * size.width;
-      final y = size.height - (fold[i] / maxV).clamp(0.0, 1.0) * (size.height - 2);
+      final y =
+          size.height - (fold[i] / maxV).clamp(0.0, 1.0) * (size.height - 2);
       i == 0 ? path.moveTo(x, y) : path.lineTo(x, y);
     }
     canvas.drawPath(
@@ -624,8 +732,12 @@ class _ResultCard extends StatelessWidget {
     final small = TextStyle(fontSize: 12, color: scheme.onSurfaceVariant);
     final ms = info.errorS * 1000;
     final abs = ms.abs();
-    final amount = abs < 1000 ? '${abs.toStringAsFixed(1)} ms' : '${(abs / 1000).toStringAsFixed(3)} s';
-    final headline = abs < 0.5 ? 'System clock is on time' : 'System clock is $amount ${ms > 0 ? 'fast' : 'slow'}';
+    final amount = abs < 1000
+        ? '${abs.toStringAsFixed(1)} ms'
+        : '${(abs / 1000).toStringAsFixed(3)} s';
+    final headline = abs < 0.5
+        ? 'System clock is on time'
+        : 'System clock is $amount ${ms > 0 ? 'fast' : 'slow'}';
     final inUse = info.applied && wwv.lastSync?.performedAt == info.performedAt;
 
     return Card(
@@ -636,7 +748,9 @@ class _ResultCard extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              info.practice ? 'Practice result (simulated WWV)' : 'Result from WWV',
+              info.practice
+                  ? 'Practice result (simulated WWV)'
+                  : 'Result from WWV',
               style: small,
             ),
             const SizedBox(height: 2),
@@ -648,7 +762,8 @@ class _ResultCard extends StatelessWidget {
                 info.checkText,
                 'tick strength ${info.snr.toStringAsFixed(0)}, spread ±${info.spreadMs.toStringAsFixed(1)} ms',
                 if (info.bcd != null) 'time code: ${info.bcd}',
-                if (info.pathDelayS > 0) 'path delay ${(info.pathDelayS * 1000).toStringAsFixed(1)} ms allowed for',
+                if (info.pathDelayS > 0)
+                  'path delay ${(info.pathDelayS * 1000).toStringAsFixed(1)} ms allowed for',
                 '${info.secondsHeard.round()} s of audio',
               ].join('\n'),
               style: small,
@@ -663,7 +778,13 @@ class _ResultCard extends StatelessWidget {
             ],
             if (info.note.isNotEmpty && !info.practice) ...[
               const SizedBox(height: 6),
-              Text(info.note, style: TextStyle(fontSize: 12, color: info.applied ? null : scheme.error)),
+              Text(
+                info.note,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: info.applied ? null : scheme.error,
+                ),
+              ),
             ],
             const SizedBox(height: 8),
             Wrap(
@@ -674,10 +795,18 @@ class _ResultCard extends StatelessWidget {
                     avatar: Icon(Icons.check, size: 16, color: scheme.primary),
                     label: const Text('Clock is using this'),
                   ),
-                if (!info.practice && !info.applied && info.check != WwvCheck.fraction)
-                  OutlinedButton(onPressed: () => wwv.applyResult(info), child: const Text('Use anyway')),
+                if (!info.practice &&
+                    !info.applied &&
+                    info.check != WwvCheck.fraction)
+                  OutlinedButton(
+                    onPressed: () => wwv.applyResult(info),
+                    child: const Text('Use anyway'),
+                  ),
                 if (canCalibrate)
-                  TextButton(onPressed: onCalibrate, child: const Text('Calibrate delay to GPS')),
+                  TextButton(
+                    onPressed: onCalibrate,
+                    child: const Text('Calibrate delay to GPS'),
+                  ),
               ],
             ),
           ],
@@ -702,7 +831,9 @@ class _ModelPickerState extends State<_ModelPicker> {
   @override
   Widget build(BuildContext context) {
     final q = _q.toLowerCase();
-    final list = widget.models.where((m) => q.isEmpty || m.label.toLowerCase().contains(q)).toList();
+    final list = widget.models
+        .where((m) => q.isEmpty || m.label.toLowerCase().contains(q))
+        .toList();
     return AlertDialog(
       title: Text('Radio model (${widget.models.length} HF radios)'),
       contentPadding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -738,7 +869,12 @@ class _ModelPickerState extends State<_ModelPicker> {
           ],
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel'))],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('Cancel'),
+        ),
+      ],
     );
   }
 }

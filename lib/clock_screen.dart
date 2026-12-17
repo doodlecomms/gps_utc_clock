@@ -154,7 +154,9 @@ class _ClockScreenState extends State<ClockScreen> {
                           )
                         : const Icon(Icons.satellite_alt),
                     label: Text(
-                      gps.isSyncing ? 'Searching…' : (wide ? 'Force GPS Fix' : 'GPS Fix'),
+                      gps.isSyncing
+                          ? 'Searching…'
+                          : (wide ? 'Force GPS Fix' : 'GPS Fix'),
                       maxLines: 1,
                     ),
                   );
@@ -167,10 +169,16 @@ class _ClockScreenState extends State<ClockScreen> {
                         fontWeight: FontWeight.w600,
                       ),
                     ),
-                    icon: Icon(widget.wwv.busy ? Icons.graphic_eq : Icons.radio),
+                    icon: Icon(
+                      widget.wwv.busy ? Icons.graphic_eq : Icons.radio,
+                    ),
                     label: Text(widget.wwv.busy ? 'WWV…' : 'WWV Sync'),
                   );
-                  final syncPanel = _SyncPanel(gps: gps, wwv: widget.wwv, clock: clock);
+                  final syncPanel = _SyncPanel(
+                    gps: gps,
+                    wwv: widget.wwv,
+                    clock: clock,
+                  );
 
                   if (wide) {
                     // Landscape: clocks side by side, everything top-aligned and
@@ -354,7 +362,9 @@ class _TimeSourceBanner extends StatelessWidget {
       margin: const EdgeInsets.only(bottom: 4),
       padding: const EdgeInsets.symmetric(vertical: 6, horizontal: 12),
       decoration: BoxDecoration(
-        color: synced ? scheme.primaryContainer : scheme.surfaceContainerHighest,
+        color: synced
+            ? scheme.primaryContainer
+            : scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
@@ -390,10 +400,17 @@ class _SyncPanel extends StatelessWidget {
 
     Widget row(IconData icon, String text, {bool active = false}) => Row(
       children: [
-        Icon(icon, size: 16, color: active ? scheme.primary : scheme.onSurfaceVariant),
+        Icon(
+          icon,
+          size: 16,
+          color: active ? scheme.primary : scheme.onSurfaceVariant,
+        ),
         const SizedBox(width: 8),
         Expanded(
-          child: Text(text, style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: Text(
+            text,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
         ),
         if (active)
           Text('in use', style: TextStyle(fontSize: 11, color: scheme.primary)),
@@ -402,72 +419,101 @@ class _SyncPanel extends StatelessWidget {
 
     // ---- GPS
     final g = gps.lastSync;
-    children.add(row(
-      Icons.satellite_alt,
-      g == null
-          ? 'GPS: never synced'
-          : 'GPS: ${formatAgo(gps.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(g.offset)}',
-      active: clock.source == TimeSource.gps,
-    ));
+    children.add(
+      row(
+        Icons.satellite_alt,
+        g == null
+            ? 'GPS: never synced'
+            : 'GPS: ${formatAgo(gps.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(g.offset)}',
+        active: clock.source == TimeSource.gps,
+      ),
+    );
     if (gps.status == SyncStatus.searching) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 6, left: 24),
-        child: Row(
-          children: [
-            const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text('${gps.searchMessage}  (30+ s outdoors; won\'t fix indoors)', style: small),
-            ),
-          ],
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 6, left: 24),
+          child: Row(
+            children: [
+              const SizedBox(
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  '${gps.searchMessage}  (30+ s outdoors; won\'t fix indoors)',
+                  style: small,
+                ),
+              ),
+            ],
+          ),
         ),
-      ));
+      );
     } else if (gps.status == SyncStatus.error) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 4, left: 24),
-        child: Text(gps.error ?? 'GPS fix failed.', style: TextStyle(fontSize: 12, color: scheme.error)),
-      ));
-    } else if (g != null) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 2, left: 24),
-        child: Text(
-          [
-            'fix age ${g.fixAgeSeconds}s',
-            if (g.accuracyMeters != null) '±${g.accuracyMeters!.toStringAsFixed(0)} m',
-            g.source,
-          ].join('  ·  '),
-          style: small,
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 4, left: 24),
+          child: Text(
+            gps.error ?? 'GPS fix failed.',
+            style: TextStyle(fontSize: 12, color: scheme.error),
+          ),
         ),
-      ));
+      );
+    } else if (g != null) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 2, left: 24),
+          child: Text(
+            [
+              'fix age ${g.fixAgeSeconds}s',
+              if (g.accuracyMeters != null)
+                '±${g.accuracyMeters!.toStringAsFixed(0)} m',
+              g.source,
+            ].join('  ·  '),
+            style: small,
+          ),
+        ),
+      );
     }
 
     // ---- WWV
     children.add(const SizedBox(height: 8));
     final w = wwv.lastSync;
-    children.add(row(
-      Icons.radio,
-      w == null
-          ? 'WWV: never synced'
-          : 'WWV: ${formatAgo(wwv.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(w.offset)}',
-      active: clock.source == TimeSource.wwv,
-    ));
+    children.add(
+      row(
+        Icons.radio,
+        w == null
+            ? 'WWV: never synced'
+            : 'WWV: ${formatAgo(wwv.timeSinceSync ?? Duration.zero)}  ·  ${describeSystemClock(w.offset)}',
+        active: clock.source == TimeSource.wwv,
+      ),
+    );
     if (wwv.busy) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 2, left: 24),
-        child: Text(wwv.status, style: small),
-      ));
-    } else if (w != null) {
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 2, left: 24),
-        child: Text(
-          [
-            if (w.freqHz > 0) formatMHz(w.freqHz),
-            w.station.label,
-            w.check.name == 'date' ? 'time code read' : (w.check.name == 'seconds' ? 'minute tone' : 'fraction only'),
-          ].join('  ·  '),
-          style: small,
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 2, left: 24),
+          child: Text(wwv.status, style: small),
         ),
-      ));
+      );
+    } else if (w != null) {
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 2, left: 24),
+          child: Text(
+            [
+              if (w.freqHz > 0) formatMHz(w.freqHz),
+              w.station.label,
+              w.check.name == 'date'
+                  ? 'time code read'
+                  : (w.check.name == 'seconds'
+                        ? 'minute tone'
+                        : 'fraction only'),
+            ].join('  ·  '),
+            style: small,
+          ),
+        ),
+      );
     }
 
     // ---- agreement
@@ -475,13 +521,18 @@ class _SyncPanel extends StatelessWidget {
     if (apart != null) {
       final ms = apart.inMicroseconds.abs() / 1000;
       final ok = ms <= 50;
-      children.add(Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Text(
-          'GPS vs WWV: ${ms.toStringAsFixed(0)} ms apart ${ok ? '✓' : '(check the WWV delay setting)'}',
-          style: TextStyle(fontSize: 12, color: ok ? scheme.primary : scheme.error),
+      children.add(
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(
+            'GPS vs WWV: ${ms.toStringAsFixed(0)} ms apart ${ok ? '✓' : '(check the WWV delay setting)'}',
+            style: TextStyle(
+              fontSize: 12,
+              color: ok ? scheme.primary : scheme.error,
+            ),
+          ),
         ),
-      ));
+      );
     }
 
     return Container(
@@ -491,7 +542,10 @@ class _SyncPanel extends StatelessWidget {
         color: scheme.surfaceContainerHighest,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: children,
+      ),
     );
   }
 }

@@ -39,7 +39,6 @@ const int kRigModelDummy = 1;
 /// in USB tuned to the carrier.
 const int kRigModelQmx = 2057;
 
-
 class RigModelEntry {
   const RigModelEntry(this.id, this.manufacturer, this.name);
   final int id;
@@ -67,7 +66,8 @@ class UsbSerialDevice {
   final bool hasPermission;
 
   /// Stable across plugging in again (the device id isn't).
-  String get key => '${vendorId.toRadixString(16)}:${productId.toRadixString(16)}';
+  String get key =>
+      '${vendorId.toRadixString(16)}:${productId.toRadixString(16)}';
   String get label => '$name ($driver, $key)';
 }
 
@@ -135,7 +135,11 @@ class RigControl extends ChangeNotifier {
     final list = await _call<List>('models') ?? const [];
     return _models = [
       for (final m in list.cast<Map>())
-        RigModelEntry(m['id'] as int, (m['mfg'] as String).trim(), (m['name'] as String).trim()),
+        RigModelEntry(
+          m['id'] as int,
+          (m['mfg'] as String).trim(),
+          (m['name'] as String).trim(),
+        ),
     ];
   }
 
@@ -158,7 +162,8 @@ class RigControl extends ChangeNotifier {
 
   /// Asks Android for access to the USB device (shows the system prompt).
   Future<bool> requestUsbPermission(int deviceId) async =>
-      await _call<bool>('requestUsbPermission', {'deviceId': deviceId}) ?? false;
+      await _call<bool>('requestUsbPermission', {'deviceId': deviceId}) ??
+      false;
 
   /// Opens the radio. [baud] 0 = the model's fastest rate. The dummy model
   /// needs no USB device.
@@ -169,7 +174,9 @@ class RigControl extends ChangeNotifier {
     int baud = 0,
   }) async {
     lastError = null;
-    if (!await load()) throw RigException(loadError ?? 'Hamlib could not be loaded');
+    if (!await load()) {
+      throw RigException(loadError ?? 'Hamlib could not be loaded');
+    }
     try {
       final r = await _call<Map>('connect', {
         'model': model,
@@ -211,7 +218,8 @@ class RigControl extends ChangeNotifier {
   }
 
   /// [width] -1 keeps the radio's current filter.
-  Future<void> setMode(int mode, {int width = -1}) => _call('setMode', {'mode': mode, 'width': width});
+  Future<void> setMode(int mode, {int width = -1}) =>
+      _call('setMode', {'mode': mode, 'width': width});
 
   /// true if the radio says it is transmitting, null if it can't tell.
   Future<bool?> getPtt() async {

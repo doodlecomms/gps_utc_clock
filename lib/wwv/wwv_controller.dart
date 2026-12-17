@@ -126,13 +126,17 @@ class WwvController extends ChangeNotifier {
   WwvSyncInfo? lastResult;
 
   bool get busy =>
-      phase == WwvPhase.tuning || phase == WwvPhase.scanning || phase == WwvPhase.listening;
-  double get listenedS =>
-      _listenStart == null ? 0 : DateTime.now().difference(_listenStart!).inMilliseconds / 1000;
+      phase == WwvPhase.tuning ||
+      phase == WwvPhase.scanning ||
+      phase == WwvPhase.listening;
+  double get listenedS => _listenStart == null
+      ? 0
+      : DateTime.now().difference(_listenStart!).inMilliseconds / 1000;
   Duration get offset => lastSync?.offset ?? Duration.zero;
   bool get isSynced => lastSync != null;
-  Duration? get timeSinceSync =>
-      lastSync == null ? null : DateTime.now().difference(lastSync!.performedAt);
+  Duration? get timeSinceSync => lastSync == null
+      ? null
+      : DateTime.now().difference(lastSync!.performedAt);
 
   WwvAudioSource? _src;
   StreamSubscription<AudioChunk>? _sub;
@@ -170,15 +174,26 @@ class WwvController extends ChangeNotifier {
     if (settings.rigModel != kRigModelDummy) {
       final devices = await rig.usbDevices();
       if (devices.isEmpty) {
-        throw RigException('No USB serial (CAT) cable found. Plug in the radio, or switch to Manual tuning.');
+        throw RigException(
+          'No USB serial (CAT) cable found. Plug in the radio, or switch to Manual tuning.',
+        );
       }
-      dev = devices.firstWhere((d) => d.key == settings.rigUsbKey, orElse: () => devices.first);
+      dev = devices.firstWhere(
+        (d) => d.key == settings.rigUsbKey,
+        orElse: () => devices.first,
+      );
       if (!dev.hasPermission && !await rig.requestUsbPermission(dev.deviceId)) {
         throw RigException('USB permission for ${dev.name} was not given');
       }
-      if (dev.key != settings.rigUsbKey) await settings.updateWwv(rigUsbKey: dev.key);
+      if (dev.key != settings.rigUsbKey) {
+        await settings.updateWwv(rigUsbKey: dev.key);
+      }
     }
-    await rig.connect(model: settings.rigModel, device: dev, baud: settings.rigBaud);
+    await rig.connect(
+      model: settings.rigModel,
+      device: dev,
+      baud: settings.rigBaud,
+    );
   }
 
   Future<void> _saveRadio() async {
@@ -301,7 +316,9 @@ class WwvController extends ChangeNotifier {
       final src = await _source();
       _src = src;
       practice = src is PracticeAudioSource;
-      practiceError = practice ? (src as PracticeAudioSource).clockErrorS : null;
+      practiceError = practice
+          ? (src as PracticeAudioSource).clockErrorS
+          : null;
       final useRig = !practice && settings.wwvTuneHamlib;
       if (useRig) {
         await _ensureRig();
@@ -311,14 +328,11 @@ class WwvController extends ChangeNotifier {
       final (fs, stream) = await src.start();
       audioLabel = src.label;
       _resetDecoder(fs);
-      _sub = stream.listen(
-        (c) {
-          _dec?.add(c.samples, c.wallUs);
-          if (kDebugMode) _rec?.add(c);
-          levelDbfs = _dec?.levelDbfs ?? -120;
-        },
-        onError: (Object e) => _stopWith('Audio stopped: $e'),
-      );
+      _sub = stream.listen((c) {
+        _dec?.add(c.samples, c.wallUs);
+        if (kDebugMode) _rec?.add(c);
+        levelDbfs = _dec?.levelDbfs ?? -120;
+      }, onError: (Object e) => _stopWith('Audio stopped: $e'));
 
       if (useRig) {
         var hz = settings.wwvFreqHz;
@@ -383,13 +397,17 @@ class WwvController extends ChangeNotifier {
     if (!rig.canGetPtt) return;
     _pttTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
       if (await rig.getPtt() == true) {
-        _stopWith('The radio started transmitting: sync stopped and the radio put back');
+        _stopWith(
+          'The radio started transmitting: sync stopped and the radio put back',
+        );
       }
     });
   }
 
   Future<void> _sleep(double seconds) async {
-    final end = DateTime.now().add(Duration(milliseconds: (seconds * 1000).round()));
+    final end = DateTime.now().add(
+      Duration(milliseconds: (seconds * 1000).round()),
+    );
     while (DateTime.now().isBefore(end)) {
       if (_cancel) throw _Cancelled();
       if (_useNow) return;
@@ -409,7 +427,10 @@ class WwvController extends ChangeNotifier {
       _resetDecoder(fs);
       notifyListeners();
       await _sleep(scanDwellS);
-      final snr = math.max(_dec!.quickSnr(), _dec!.quickSnr(station: WwvStation.wwvh));
+      final snr = math.max(
+        _dec!.quickSnr(),
+        _dec!.quickSnr(station: WwvStation.wwvh),
+      );
       scan.add((hz, snr));
       if (best == null || snr > best.$2) best = (hz, snr);
       if (snr >= goodScanSnr) break;
@@ -424,10 +445,15 @@ class WwvController extends ChangeNotifier {
     while (true) {
       await _sleep(analyseEvery.inMilliseconds / 1000);
       final dec = _dec!;
-      r = dec.analyse(grid: settings.grid, extraDelayS: settings.wwvDelayMs / 1000);
+      r = dec.analyse(
+        grid: settings.grid,
+        extraDelayS: settings.wwvDelayMs / 1000,
+      );
       live = r;
       final station = r.ok ? r.station : WwvStation.wwv;
-      tickSnr = r.wwv == null ? dec.quickSnr() : math.max(r.wwv!.snr, r.wwvh?.snr ?? 0);
+      tickSnr = r.wwv == null
+          ? dec.quickSnr()
+          : math.max(r.wwv!.snr, r.wwvh?.snr ?? 0);
       fold = dec.liveFold(station: station);
       final t = listenedS;
       status = _liveStatus(r, t);
@@ -444,11 +470,15 @@ class WwvController extends ChangeNotifier {
   String _liveStatus(WwvResult r, double t) {
     final secs = '${t.round()} s';
     if (!r.ok) return 'Listening $secs — ${r.reason}';
-    if (!r.minuteFound) return 'Listening $secs — ticks found, waiting for the minute tone';
+    if (!r.minuteFound) {
+      return 'Listening $secs — ticks found, waiting for the minute tone';
+    }
     if (r.check == WwvCheck.seconds && r.clockErrorS.abs() > secondsOnlyMaxS) {
       return 'Listening $secs — big error: reading the time code to be sure';
     }
-    if (r.check == WwvCheck.seconds) return 'Listening $secs — minute tone heard, settling';
+    if (r.check == WwvCheck.seconds) {
+      return 'Listening $secs — minute tone heard, settling';
+    }
     return 'Listening $secs — time code read';
   }
 
@@ -461,7 +491,8 @@ class WwvController extends ChangeNotifier {
     // so a small error needs nothing more; anything bigger waits for the time
     // code to confirm the minute, hour and date.
     if (r.check == WwvCheck.date) return true;
-    return r.check == WwvCheck.seconds && r.clockErrorS.abs() <= secondsOnlyMaxS;
+    return r.check == WwvCheck.seconds &&
+        r.clockErrorS.abs() <= secondsOnlyMaxS;
   }
 
   void _finish(WwvResult r) {
@@ -474,10 +505,13 @@ class WwvController extends ChangeNotifier {
     var note = '';
     if (r.check == WwvCheck.fraction) {
       apply = false;
-      note = 'The minute tone wasn\'t heard, so only the fraction of a second is known.';
-    } else if (r.check == WwvCheck.seconds && r.clockErrorS.abs() > secondsOnlyMaxS) {
+      note =
+          'The minute tone wasn\'t heard, so only the fraction of a second is known.';
+    } else if (r.check == WwvCheck.seconds &&
+        r.clockErrorS.abs() > secondsOnlyMaxS) {
       apply = false;
-      note = 'The time code wasn\'t read: the minute tone alone can\'t tell a clock '
+      note =
+          'The time code wasn\'t read: the minute tone alone can\'t tell a clock '
           '${r.clockErrorS.abs().round()} s off from one a whole minute further. '
           'Use it only if you know the clock is within 30 s.';
     }
@@ -572,9 +606,15 @@ class _SessionRecorder {
       final csv = StringBuffer('first_sample,samples,wall_us,hw\n');
       var k = 0;
       for (final c in chunks) {
-        csv.writeln('$k,${c.samples.length},${c.wallUs},${c.hwTimestamp ? 1 : 0}');
+        csv.writeln(
+          '$k,${c.samples.length},${c.wallUs},${c.hwTimestamp ? 1 : 0}',
+        );
         for (final v in c.samples) {
-          data.setInt16(44 + k * 2, (v.clamp(-1.0, 1.0) * 32767).round(), Endian.little);
+          data.setInt16(
+            44 + k * 2,
+            (v.clamp(-1.0, 1.0) * 32767).round(),
+            Endian.little,
+          );
           k++;
         }
       }

@@ -53,6 +53,8 @@ String describeSystemClock(Duration offset) {
   final ms = offset.inMilliseconds;
   if (ms == 0) return 'system clock on time';
   final abs = ms.abs();
-  final amount = abs < 1000 ? '$abs ms' : '${(abs / 1000).toStringAsFixed(2)} s';
+  final amount = abs < 1000
+      ? '$abs ms'
+      : '${(abs / 1000).toStringAsFixed(2)} s';
   return 'system clock $amount ${ms > 0 ? 'slow' : 'fast'}';
 }

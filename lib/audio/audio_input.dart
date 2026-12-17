@@ -31,7 +31,8 @@ class AudioDevice {
   final String typeName;
   final bool usb;
 
-  String get label => name.isEmpty || name == typeName ? typeName : '$typeName · $name';
+  String get label =>
+      name.isEmpty || name == typeName ? typeName : '$typeName · $name';
 }
 
 /// Where the decoder's audio comes from.
@@ -63,7 +64,8 @@ class AudioInput {
 
   static Future<List<AudioDevice>> devices() async {
     if (!supported) return const [];
-    final list = await _method.invokeListMethod<Map>('inputDevices') ?? const [];
+    final list =
+        await _method.invokeListMethod<Map>('inputDevices') ?? const [];
     return [
       for (final m in list)
         AudioDevice(
@@ -87,32 +89,30 @@ class DeviceAudioSource implements WwvAudioSource {
   String _openedAs = '';
 
   @override
-  String get label => _openedAs.isNotEmpty ? _openedAs : (device?.label ?? 'Default input');
+  String get label =>
+      _openedAs.isNotEmpty ? _openedAs : (device?.label ?? 'Default input');
 
   @override
   Future<(int, Stream<AudioChunk>)> start() async {
     final out = StreamController<AudioChunk>();
     _out = out;
     // listen first, so no buffer is missed once capture starts
-    _sub = AudioInput._events.receiveBroadcastStream().listen(
-      (e) {
-        final m = e as Map;
-        final pcm = m['pcm'] as Uint8List;
-        final bd = ByteData.sublistView(pcm);
-        final n = pcm.length ~/ 2;
-        final x = Float32List(n);
-        for (var i = 0; i < n; i++) {
-          x[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
-        }
-        out.add(AudioChunk(x, m['wallUs'] as int, hwTimestamp: m['hw'] == true));
-      },
-      onError: (Object err) => out.addError(err),
-    );
+    _sub = AudioInput._events.receiveBroadcastStream().listen((e) {
+      final m = e as Map;
+      final pcm = m['pcm'] as Uint8List;
+      final bd = ByteData.sublistView(pcm);
+      final n = pcm.length ~/ 2;
+      final x = Float32List(n);
+      for (var i = 0; i < n; i++) {
+        x[i] = bd.getInt16(i * 2, Endian.little) / 32768.0;
+      }
+      out.add(AudioChunk(x, m['wallUs'] as int, hwTimestamp: m['hw'] == true));
+    }, onError: (Object err) => out.addError(err));
     try {
-      final r = await AudioInput._method.invokeMapMethod<String, dynamic>('start', {
-        'deviceId': device?.id,
-        'sampleRate': 8000,
-      });
+      final r = await AudioInput._method.invokeMapMethod<String, dynamic>(
+        'start',
+        {'deviceId': device?.id, 'sampleRate': 8000},
+      );
       final routed = (r?['device'] as String?) ?? '';
       _openedAs = routed.isNotEmpty ? routed : label;
       return (r!['sampleRate'] as int, out.stream);
@@ -171,9 +171,13 @@ class PracticeAudioSource implements WwvAudioSource {
     _out = out;
     var made = 0;
     _timer = Timer.periodic(const Duration(milliseconds: 100), (_) {
-      final due = ((DateTime.now().microsecondsSinceEpoch - startUs) * rate / 1e6).floor();
+      final due =
+          ((DateTime.now().microsecondsSinceEpoch - startUs) * rate / 1e6)
+              .floor();
       if (due <= made) return;
-      out.add(AudioChunk(sim.generate(made, due - made), sim.wallUsOfSample(made)));
+      out.add(
+        AudioChunk(sim.generate(made, due - made), sim.wallUsOfSample(made)),
+      );
       made = due;
     });
     return (rate, out.stream);

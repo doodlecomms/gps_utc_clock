@@ -9,6 +9,7 @@ import '../rig/rig_control.dart';
 import '../settings_service.dart';
 import '../time_format.dart';
 import 'wwv_controller.dart';
+import 'grid_from_location.dart';
 import 'wwv_decoder.dart';
 import 'wwv_signal.dart';
 
@@ -39,6 +40,7 @@ class _WwvScreenState extends State<WwvScreen> {
   List<RigModelEntry> _models = const [];
   String? _rigInfo;
   bool _rigBusy = false;
+  bool _gridBusy = false;
   late final TextEditingController _grid = TextEditingController(
     text: widget.settings.grid,
   );
@@ -463,45 +465,71 @@ class _WwvScreenState extends State<WwvScreen> {
       const SizedBox(height: 16),
       Text('Accuracy', style: theme.textTheme.titleMedium),
       const SizedBox(height: 8),
+      TextField(
+        controller: _grid,
+        textCapitalization: TextCapitalization.characters,
+        decoration: InputDecoration(
+          labelText: 'Your grid square',
+          hintText: 'e.g. FN31pr',
+          helperText: _pathHelp(),
+          helperMaxLines: 2,
+          border: const OutlineInputBorder(),
+          isDense: true,
+          suffixIcon: _gridBusy
+              ? const Padding(
+                  padding: EdgeInsets.all(12),
+                  child: SizedBox(
+                    width: 20,
+                    height: 20,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              : IconButton(
+                  icon: const Icon(Icons.my_location),
+                  tooltip: 'Get my grid square from GPS',
+                  onPressed: _gridFromGps,
+                ),
+        ),
+        onChanged: (v) {
+          setState(() {});
+          if (v.trim().isEmpty || gridToLatLon(v) != null) {
+            s.updateWwv(grid: v);
+          }
+        },
+        onSubmitted: (v) => s.updateWwv(grid: v),
+      ),
       Row(
         children: [
           Expanded(
-            child: TextField(
-              controller: _grid,
-              textCapitalization: TextCapitalization.characters,
-              decoration: InputDecoration(
-                labelText: 'Grid square',
-                hintText: 'e.g. FN31',
-                helperText: _pathHelp(),
-                border: const OutlineInputBorder(),
-                isDense: true,
-              ),
-              onChanged: (_) => setState(() {}),
-              onSubmitted: (v) => s.updateWwv(grid: v),
+            child: Text(
+              'Tap the target to fill it in from GPS. It corrects for the '
+              'time WWV\'s signal takes to reach you.',
+              style: small,
             ),
           ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: _delay,
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
-                signed: true,
-              ),
-              decoration: const InputDecoration(
-                labelText: 'Radio + audio delay',
-                suffixText: 'ms',
-                helperText: 'Calibrate against GPS',
-                border: OutlineInputBorder(),
-                isDense: true,
-              ),
-              onSubmitted: (v) {
-                final d = double.tryParse(v.trim());
-                if (d != null) s.updateWwv(delayMs: d);
-              },
-            ),
-          ),
+          TextButton(onPressed: _whyGrid, child: const Text('Why?')),
         ],
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: _delay,
+        keyboardType: const TextInputType.numberWithOptions(
+          decimal: true,
+          signed: true,
+        ),
+        decoration: const InputDecoration(
+          labelText: 'Radio + audio delay',
+          suffixText: 'ms',
+          helperMaxLines: 2,
+          helperText:
+              'Your receiver\'s own delay. Best set with "Calibrate delay to GPS".',
+          border: OutlineInputBorder(),
+          isDense: true,
+        ),
+        onSubmitted: (v) {
+          final d = double.tryParse(v.trim());
+          if (d != null) s.updateWwv(delayMs: d);
+        },
       ),
     ];
   }
@@ -514,10 +542,71 @@ class _WwvScreenState extends State<WwvScreen> {
 
   String _pathHelp() {
     final g = _grid.text.trim();
-    if (g.isEmpty) return 'For the radio path delay';
-    if (gridToLatLon(g) == null) return 'Not a grid square';
+    if (g.isEmpty) return 'Not set: travel time not allowed for';
+    final here = gridToLatLon(g);
+    if (here == null) return 'Not a grid square (like FN31 or FN31pr)';
+    final km = greatCircleKm(
+      here.$1,
+      here.$2,
+      WwvStation.wwv.lat,
+      WwvStation.wwv.lon,
+    );
     final ms = pathDelaySeconds(g, WwvStation.wwv) * 1000;
-    return 'Path from WWV ≈ ${ms.toStringAsFixed(1)} ms';
+    return '${km.round()} km from WWV: signal takes ≈ ${ms.toStringAsFixed(1)} ms';
+  }
+
+  Future<void> _gridFromGps() async {
+    setState(() => _gridBusy = true);
+    try {
+      final (grid, acc) = await gridFromLocation();
+      _grid.text = grid;
+      await s.updateWwv(grid: grid);
+      _snack(
+        'Grid square $grid'
+        '${acc != null ? ' (location ±${acc.round()} m)' : ''}',
+      );
+    } on GridLookupException catch (e) {
+      _snack(e.message);
+    } catch (e) {
+      _snack('Couldn\'t get your location: $e');
+    } finally {
+      if (mounted) setState(() => _gridBusy = false);
+    }
+  }
+
+  void _whyGrid() {
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Why a grid square?'),
+        content: const SingleChildScrollView(
+          child: Text(
+            'WWV broadcasts from Fort Collins, Colorado (WWVH from Kauai, '
+            'Hawaii). Radio waves are fast but not instant: the signal bounces '
+            'off the ionosphere on its way to you and arrives a few '
+            'milliseconds after it was sent — about 1 ms for every 300 km, '
+            'roughly 8–10 ms on the East Coast.\n\n'
+            'Without knowing where you are, the app would see every tick that '
+            'much late and think your phone\'s clock is fast by the same '
+            'amount. Your grid square tells it how far the signal travelled, '
+            'so it can take that time off.\n\n'
+            'It only needs to be roughly right: the 4-character square (like '
+            'FN31) is already good to a fraction of a millisecond, and the '
+            'GPS button fills in all 6. Without one, the result is still far '
+            'better than the 2 seconds most digital modes need — just a few '
+            'milliseconds less exact.\n\n'
+            'Your location is only turned into the grid square. It stays on '
+            'this phone and is never sent anywhere.',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 }
 

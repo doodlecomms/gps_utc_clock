@@ -89,6 +89,26 @@ const double _lightKmPerS = 299792.458;
   return (lat, lon);
 }
 
+/// The 6-character Maidenhead grid square (e.g. "FN31pr") containing a
+/// position. Subsquare letters are lower case, as hams write them.
+String latLonToGrid(double lat, double lon) {
+  // keep inside the grid (the north pole and the date line belong to the
+  // last square, not one past it)
+  final la = (lat.clamp(-90.0, 90.0) + 90).clamp(0.0, 180.0 - 1e-9);
+  final lo = (((lon + 180) % 360) + 360) % 360;
+  final fieldLon = (lo / 20).floor(), fieldLat = (la / 10).floor();
+  final squareLon = ((lo % 20) / 2).floor(), squareLat = (la % 10).floor();
+  final subLon = ((lo % 2) * 12).floor(), subLat = ((la % 1) * 24).floor();
+  return String.fromCharCodes([
+    65 + fieldLon,
+    65 + fieldLat,
+    48 + squareLon,
+    48 + squareLat,
+    97 + subLon,
+    97 + subLat,
+  ]);
+}
+
 double greatCircleKm(double lat1, double lon1, double lat2, double lon2) {
   double rad(double d) => d * math.pi / 180;
   final dLat = rad(lat2 - lat1), dLon = rad(lon2 - lon1);

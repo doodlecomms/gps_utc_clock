@@ -155,9 +155,18 @@ GPS keeps working exactly as before.
 hour, day, year). Ticks are averaged over many seconds to find the fraction
 of a second; the minute tone fixes the whole seconds; the time code confirms
 the minute and the date. An error over 2 s is only applied when the time code
-was read (otherwise "Use anyway"). A Maidenhead grid square adds the
-radio path delay from Fort Collins; a fixed radio and audio delay can be
-calibrated against a GPS sync. **Practice** mode plays simulated WWV with a
+was read (otherwise "Use anyway"). A fixed radio and audio delay can be
+calibrated against a GPS sync.
+
+**Why it asks for your grid square:** WWV's signal takes time to reach you,
+about 1 ms per 300 km plus the climb to the ionosphere and back (roughly
+8–10 ms on the East Coast). Without your location the app would read every
+tick that much late and report the phone clock as fast by the same amount.
+Your Maidenhead grid square tells it the distance so it can take that time
+off. A 4-character square (FN31) is plenty; the **target button** next to the
+field fills in all 6 characters from GPS in one tap (a rough fix is enough,
+so it works indoors too). The location is only turned into the grid square,
+stays on the phone, and is never sent anywhere. **Practice** mode plays simulated WWV with a
 random clock error, so the whole flow can be tried without a radio. It never
 changes the clock.
 

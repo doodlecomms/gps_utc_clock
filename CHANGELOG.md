@@ -10,6 +10,8 @@
   radios). Receive only: no transmit command, RTS/DTR always held low; the
   radio's frequency and mode are put back afterwards.
 - **Practice** mode with simulated WWV, no radio needed.
+- **Grid square from GPS** in one tap, with an in-app "Why?" explaining that
+  it corrects for WWV's travel time to you.
 - The main screen, sync panel and floating chip now say where the time came
   from (GPS or WWV) and whether the system clock is fast or slow.
 - Debug builds install as a separate app (`.dev`) beside the release.

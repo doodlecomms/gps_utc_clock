@@ -240,6 +240,33 @@ void main() {
   });
 
   group('grid squares', () {
+    test('position to grid: known squares', () {
+      // ARRL HQ, Newington CT
+      expect(latLonToGrid(41.7147, -72.7272), 'FN31pr');
+      // WWV, Fort Collins CO
+      expect(latLonToGrid(40.678, -105.047), 'DN70lq');
+      // Southern and eastern hemispheres (Sydney)
+      expect(latLonToGrid(-33.8688, 151.2093), 'QF56od');
+      // Edges stay inside the grid
+      expect(latLonToGrid(90, 180), 'AR09ax');
+      expect(latLonToGrid(-90, -180), 'AA00aa');
+    });
+
+    test('position to grid and back lands in the same subsquare', () {
+      for (final (lat, lon) in [
+        (41.7, -72.7),
+        (21.99, -159.76),
+        (51.5, -0.12),
+        (-33.9, 151.2),
+        (0.0, 0.0),
+      ]) {
+        final g = latLonToGrid(lat, lon);
+        final c = gridToLatLon(g)!;
+        expect((c.$1 - lat).abs(), lessThan(1 / 48 + 1e-9), reason: g);
+        expect((c.$2 - lon).abs(), lessThan(1 / 24 + 1e-9), reason: g);
+      }
+    });
+
     test('FN31 is in Connecticut', () {
       final p = gridToLatLon('FN31')!;
       expect(p.$1, closeTo(41.5, 0.01));

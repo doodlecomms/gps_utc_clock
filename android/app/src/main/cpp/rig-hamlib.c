@@ -1,5 +1,5 @@
 /*
-Hamlib rig control for GPS UTC Clock's WWV time sync: receive only (frequency
+Hamlib rig control for GPS UTC Clock + WWV Decoder's WWV time sync: receive only (frequency
 and mode, plus reading whether the radio is transmitting so a sync can stop).
 It never keys the transmitter.
 

@@ -25,7 +25,7 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
-        manifestPlaceholders["appLabel"] = "GPS UTC Clock"
+        manifestPlaceholders["appLabel"] = "GPS UTC Clock + WWV Decoder"
     }
 
     // Hamlib rig control for WWV sync (cpp/rig-hamlib.c + jniLibs/<abi>/libhamlib.so)
@@ -47,7 +47,7 @@ android {
             // Installs next to the released app instead of clashing with its signature
             applicationIdSuffix = ".dev"
             versionNameSuffix = "-dev"
-            manifestPlaceholders["appLabel"] = "UTC Clock (dev)"
+            manifestPlaceholders["appLabel"] = "UTC Clock + WWV (dev)"
         }
         release {
             // TODO: Add your own signing config for the release build.

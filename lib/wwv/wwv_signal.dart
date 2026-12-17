@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 /// What WWV and WWVH broadcast, from NIST Special Publication 250-67
 /// ("NIST Time and Frequency Radio Stations: WWV, WWVH, and WWVB"), and the
 /// geometry used to estimate how long the signal took to arrive.

@@ -99,7 +99,7 @@ class _ClockScreenState extends State<ClockScreen> {
 
         return Scaffold(
           appBar: AppBar(
-            title: const Text('GPS UTC Clock'),
+            title: const Text('GPS + WWV UTC Clock'),
             actions: [
               IconButton(
                 icon: const Icon(Icons.settings),

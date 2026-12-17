@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 /// WWV / WWVH decoder: finds the seconds ticks, the minute tone and the
 /// 100 Hz BCD time code in receiver audio, and works out how far the phone
 /// clock is from UTC.

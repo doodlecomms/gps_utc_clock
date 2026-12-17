@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 /// A WWV / WWVH audio simulator: what an AM receiver tuned to the station
 /// would output. Used by the tests and by the app's Practice mode, so the
 /// whole decode path can be exercised with no radio.

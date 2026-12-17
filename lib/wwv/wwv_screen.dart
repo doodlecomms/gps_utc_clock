@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';

@@ -71,7 +71,7 @@ class _GpsUtcClockAppState extends State<GpsUtcClockApp> {
       listenable: _settings,
       builder: (context, _) {
         return MaterialApp(
-          title: 'GPS UTC Clock',
+          title: 'GPS UTC Clock + WWV Decoder',
           debugShowCheckedModeBanner: false,
           theme: _theme(Brightness.light),
           darkTheme: _theme(Brightness.dark),

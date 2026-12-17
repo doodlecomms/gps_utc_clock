@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.1
+
+- Renamed **GPS UTC Clock + WWV Decoder**.
+- **Fixed: Hamlib CAT didn't load in release builds** (1.3.0 from GitHub).
+  The release build's code shrinker removed the Java methods Hamlib's native
+  code calls; they are now kept.
+- Practice mode simulates the travel time from WWV for your grid square, so
+  a practice run comes out as exact as a real one.
+- README: WWV screenshots, and how to reuse the MIT-licensed WWV decoder in
+  your own app.
+
 ## 1.3.0
 
 - **WWV time sync**: check the phone clock against WWV/WWVH on a shortwave

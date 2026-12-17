@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 /// One WWV time sync: picks the audio input, tunes the radio (by hand, or
 /// through Hamlib CAT), listens, decodes, and decides whether the result is
 /// trustworthy enough to correct the displayed clock.
@@ -318,7 +320,18 @@ class WwvController extends ChangeNotifier {
 
   Future<WwvAudioSource> _source() async {
     final pick = settings.audioInput;
-    if (pick == 'practice') return PracticeAudioSource();
+    if (pick == 'practice') {
+      var path = 0.0;
+      try {
+        if (settings.grid.trim().isNotEmpty) {
+          path = pathDelaySeconds(settings.grid, WwvStation.wwv);
+        }
+      } catch (_) {}
+      return PracticeAudioSource(
+        pathDelayS: path,
+        extraDelayS: settings.wwvDelayMs / 1000,
+      );
+    }
     if (!await AudioInput.requestPermission()) {
       throw RigException('Audio input permission is needed to hear WWV');
     }

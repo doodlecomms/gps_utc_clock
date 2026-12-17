@@ -1,3 +1,5 @@
+// SPDX-License-Identifier: MIT
+// Part of GPS UTC Clock + WWV Decoder: https://github.com/doodlecomms/gps_utc_clock
 /// One tap: the phone's location as a Maidenhead grid square, for the WWV
 /// path delay. The position is only turned into a grid square (about 5 by
 /// 2.5 km); it isn't stored or sent anywhere.

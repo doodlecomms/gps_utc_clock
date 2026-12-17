@@ -137,8 +137,12 @@ class DeviceAudioSource implements WwvAudioSource {
 /// Practice: simulated WWV made on the fly, as if the phone clock were off
 /// by [clockErrorS]. Needs no radio and is never applied to the clock.
 class PracticeAudioSource implements WwvAudioSource {
-  PracticeAudioSource({double? clockErrorS, this.noise = 0.35})
-    : clockErrorS = clockErrorS ?? _randomError();
+  PracticeAudioSource({
+    double? clockErrorS,
+    this.noise = 0.35,
+    this.pathDelayS = 0,
+    this.extraDelayS = 0,
+  }) : clockErrorS = clockErrorS ?? _randomError();
 
   /// A random error of a few tenths to a few seconds, either way.
   static double _randomError() {
@@ -149,6 +153,11 @@ class PracticeAudioSource implements WwvAudioSource {
 
   final double clockErrorS;
   final double noise;
+
+  /// Travel time from WWV and the radio's own delay, so a practice run with
+  /// a grid square set comes out the same as the real thing would.
+  final double pathDelayS;
+  final double extraDelayS;
   static const int rate = 8000;
   Timer? _timer;
   StreamController<AudioChunk>? _out;
@@ -163,6 +172,8 @@ class PracticeAudioSource implements WwvAudioSource {
       sampleRate: rate,
       startWallUs: startUs,
       clockErrorS: clockErrorS,
+      pathDelayS: pathDelayS,
+      extraDelayS: extraDelayS,
       noise: noise,
       fadeDepth: 0.4,
       seed: startUs,

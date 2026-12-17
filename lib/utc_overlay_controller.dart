@@ -88,7 +88,7 @@ class UtcOverlayController extends ChangeNotifier {
       enableDrag: true,
       positionGravity: PositionGravity.auto,
       startPosition: kOverlayStartPosition,
-      overlayTitle: 'GPS UTC Clock',
+      overlayTitle: 'GPS UTC Clock + WWV Decoder',
       overlayContent: 'Trusted UTC is showing over other apps',
     );
     _active = true;

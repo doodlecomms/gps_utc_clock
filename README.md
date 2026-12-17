@@ -1,4 +1,4 @@
-# GPS UTC Clock
+# GPS UTC Clock + WWV Decoder
 
 <div align="center">
 
@@ -16,10 +16,21 @@ Don't have Obtainium yet? [Install it first](https://obtainium.imranr.dev), then
 
 When you're off-grid — no cell signal, no Wi-Fi, so no NTP time sync — your
 phone's clock can drift, and that matters for **JS8Call**, which needs an
-accurate clock to decode and transmit. **GPS UTC Clock** is a single-screen
-Android app that shows live UTC and local time side by side, and lets you
-correct the displayed clock from a fresh GPS satellite fix with one tap — no
-network connection needed, just a GPS lock.
+accurate clock to decode and transmit (so do FT8, FT4 and the other digital
+modes). **GPS UTC Clock + WWV Decoder** is an Android app that shows live UTC
+and local time side by side and checks the phone clock two ways, with no
+network at all:
+
+- **GPS**: one tap takes the time from a fresh satellite fix.
+- **WWV decoder**: listens to NIST's shortwave time stations WWV/WWVH through
+  any radio (phone mic by the speaker, a USB sound card, or a DigiRig), decodes
+  the second ticks, the minute tone and the 100 Hz BCD time code, and tells you
+  how far off the clock is, typically to within a few milliseconds. With a CAT
+  cable it can tune the radio itself through Hamlib (229 HF radios),
+  **receive only**.
+
+The WWV decoder is plain Dart with no dependencies, MIT-licensed, and made to
+be lifted into other apps: see [Reuse the WWV decoder](#reuse-the-wwv-decoder).
 
 A floating always-on-top chip can also show the GPS-corrected UTC time over
 JS8Call itself, so you can check or nudge its clock without switching apps
@@ -78,7 +89,19 @@ app on your phone without typing a URL or emailing yourself a link.
 
 ## Screenshots
 
-| Main (GPS-synced) | Settings | Floating chip over JS8Call |
+**WWV decoder** (shown in Practice mode, with simulated WWV)
+
+| Listening: ticks found | Result: time code read | Setup |
+| --- | --- | --- |
+| ![WWV sync listening](docs/screenshots/wwv-live.png) | ![WWV sync result](docs/screenshots/wwv-result.png) | ![WWV sync setup](docs/screenshots/wwv-setup.png) |
+
+| Hamlib CAT tuning (receive only) | 229 HF radios |
+| --- | --- |
+| ![Hamlib CAT settings](docs/screenshots/wwv-hamlib.png) | ![Radio model picker](docs/screenshots/wwv-radios.png) |
+
+**Clock, settings and floating chip**
+
+| Main | Settings | Floating chip over JS8Call |
 | --- | --- | --- |
 | ![Main screen](docs/screenshots/main.png) | ![Settings](docs/screenshots/settings.png) | ![Floating chip over JS8Call](docs/screenshots/overlay.png) |
 
@@ -119,7 +142,7 @@ Settings → Timing → *Auto time sync*) without switching apps.
 - Amber dot = system clock, green dot = GPS-synced. Tap the chip to expand
   (date + "synced N min ago"); tap again to collapse. Drag it anywhere.
 - **First time you enable it**, Android opens its *"Appear on top" / "Display
-  over other apps"* screen — flip the switch on for GPS UTC Clock and go back.
+  over other apps"* screen — flip the switch on for GPS UTC Clock + WWV Decoder and go back.
   After that the in-app toggle just works.
 - Turn it off from the same Settings switch. (An overlay window can't close
   itself, so there is no close button on the chip.)
@@ -163,7 +186,7 @@ about 1 ms per 300 km plus the climb to the ionosphere and back (roughly
 8–10 ms on the East Coast). Without your location the app would read every
 tick that much late and report the phone clock as fast by the same amount.
 Your Maidenhead grid square tells it the distance so it can take that time
-off. A 4-character square (FN31) is plenty; the **target button** next to the
+off. A 4-character square (like EM12) is plenty; the **target button** next to the
 field fills in all 6 characters from GPS in one tap (a rough fix is enough,
 so it works indoors too). The location is only turned into the grid square,
 stays on the phone, and is never sent anywhere. **Practice** mode plays simulated WWV with a
@@ -178,6 +201,45 @@ et-wwv's off-air sample recording is used as a test:
 ```bash
 WWV_REAL_WAV=/path/to/wwv-capture.wav flutter test test/wwv_real_recording_test.dart
 ```
+
+## Reuse the WWV decoder
+
+Want WWV time sync inside your own digital-mode app? Take it. Everything here
+is **MIT-licensed**: use it, change it, ship it in free or paid apps, no
+permission needed. Keeping the copyright notice is the only condition.
+
+The decoder lives in [`lib/wwv/`](lib/wwv/) and is plain Dart with no
+dependencies or platform code (`wwv_signal.dart` + `wwv_decoder.dart` are
+all you need; `wwv_sim.dart` makes test signals). Feed it audio with the
+phone's wall-clock time of each buffer, then ask for the result:
+
+```dart
+import 'package:gps_utc_clock/wwv/wwv_decoder.dart';
+
+final dec = WwvDecoder(sampleRate: 48000);
+
+// For every audio buffer from the radio (samples about ±1.0), pass the
+// wall-clock time of its first sample in microseconds since the epoch.
+dec.add(samples, firstSampleWallUs);
+
+// Every few seconds, or when you're done listening (30-60 s is typical):
+final r = dec.analyse(grid: 'EM12'); // your grid square, for travel time
+if (r.ok) {
+  // r.clockErrorS: phone clock minus UTC, in seconds (+ = phone fast)
+  // r.check: fraction / seconds (minute tone) / date (time code read)
+  print(r.summary());
+}
+```
+
+The most accurate input timestamps come from the audio hardware: see
+`AudioCapture.kt` for an Android `AudioRecord` + `AudioTimestamp` capture you
+can copy too. Porting the decoder to Kotlin, Java, C or Python is
+straightforward; it is about 900 lines.
+
+**Third-party parts** keep their own licenses: Hamlib (`libhamlib.so`, from
+[hamlib-android](https://github.com/doodlecomms/hamlib-android)) is LGPL-2.1,
+loaded as a separate shared library; usb-serial-for-android is MIT. The WWV
+decoder itself uses neither.
 
 ## Trusted-time math
 
@@ -266,7 +328,8 @@ Signing uses the debug key; swap in a real keystore
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+MIT — see [LICENSE](LICENSE). Anyone may use, copy, change and redistribute
+this code, including inside their own apps, free or paid.
 
 The APK also contains **Hamlib** (`libhamlib.so`), which is LGPL-2.1-or-later
 and is loaded as a separate shared library. Its source and build scripts are

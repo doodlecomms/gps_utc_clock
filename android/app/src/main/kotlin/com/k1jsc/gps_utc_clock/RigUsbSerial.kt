@@ -100,8 +100,10 @@ object RigUsbSerial {
         }
     }
 
-    @JvmStatic fun setRts(state: Int): Int = control { it.rts = state != 0 }
-    @JvmStatic fun setDtr(state: Int): Int = control { it.dtr = state != 0 }
+    // Receive only: RTS and DTR key the transmitter on many interfaces, so they
+    // are only ever held low. A request to raise them is ignored, whatever asks.
+    @JvmStatic fun setRts(@Suppress("UNUSED_PARAMETER") state: Int): Int = control { it.rts = false }
+    @JvmStatic fun setDtr(@Suppress("UNUSED_PARAMETER") state: Int): Int = control { it.dtr = false }
     @JvmStatic fun flush(): Int = control { it.purgeHwBuffers(true, true) }
 
     @JvmStatic fun close(): Int {

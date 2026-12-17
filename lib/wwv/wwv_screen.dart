@@ -153,7 +153,6 @@ class _WwvScreenState extends State<WwvScreen> {
     }
     return switch (s.rigModel) {
       kRigModelQmx => 'QRP Labs QMX',
-      kRigModelFt857 => 'Yaesu FT-857',
       kRigModelDummy => 'Hamlib Dummy (no radio)',
       _ => 'Hamlib model ${s.rigModel}',
     };
@@ -288,27 +287,11 @@ class _WwvScreenState extends State<WwvScreen> {
       ),
       if (hamlib) ...[
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          children: [
-            for (final (id, name) in kRigQuickPicks)
-              ChoiceChip(
-                label: Text(name),
-                selected: s.rigModel == id,
-                onSelected: (_) async {
-                  if (s.rigModel == id) return;
-                  if (rig.connected) await rig.disconnect();
-                  await s.updateWwv(rigModel: id);
-                  setState(() => _rigInfo = null);
-                },
-              ),
-          ],
-        ),
         ListTile(
           contentPadding: EdgeInsets.zero,
           title: const Text('Radio'),
           subtitle: Text(_modelLabel),
-          trailing: const Text('Other…'),
+          trailing: const Text('Change…'),
           onTap: _pickModel,
         ),
         if (s.rigModel != kRigModelDummy)

@@ -39,15 +39,6 @@ const int kRigModelDummy = 1;
 /// in USB tuned to the carrier.
 const int kRigModelQmx = 2057;
 
-/// Yaesu FT-857 / FT-857D (riglist.h RIG_MODEL_FT857).
-const int kRigModelFt857 = 1022;
-
-/// One-tap choices on the WWV screen (any Hamlib radio can be picked too).
-const List<(int, String)> kRigQuickPicks = [
-  (kRigModelQmx, 'QRP Labs QMX'),
-  (kRigModelFt857, 'Yaesu FT-857D'),
-  (kRigModelDummy, 'Dummy (no radio)'),
-];
 
 class RigModelEntry {
   const RigModelEntry(this.id, this.manufacturer, this.name);

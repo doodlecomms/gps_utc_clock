@@ -79,7 +79,7 @@ void main() {
       'heard ${r.secondsHeard.toStringAsFixed(1)} s: ${r.summary()}\n'
       '  WWV tick ${r.wwv?.snr.toStringAsFixed(1)} (spread ${r.wwv?.spreadMs.toStringAsFixed(2)} ms, '
       '${r.wwv?.chunksUsed} chunks, drift ${r.wwv?.driftPpm.toStringAsFixed(1)} ppm), '
-      'WWVH tick ${r.wwvh?.snr.toStringAsFixed(1)}\n'
+      'WWVH tick ${r.wwvh?.snr.toStringAsFixed(1)}; click ratio WWV ${r.wwv?.clickRatio.toStringAsFixed(2)} WWVH ${r.wwvh?.clickRatio.toStringAsFixed(2)}\n'
       '  minute ${r.minuteFound} hour ${r.hourTone} suspect ${r.minuteSuspect} time code: ${r.bcd}\n'
       '  error vs made-up start ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s',
     );

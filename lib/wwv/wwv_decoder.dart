@@ -26,6 +26,17 @@ import 'wwv_signal.dart';
 /// Noise alone scores about 4-5.
 const double kMinTickSnr = 8.0;
 
+/// A "tick" that is nearly as loud at [kClickCheckHz] (a frequency WWV
+/// never uses) as at the tick frequency is a click, not a tick: a USB sound
+/// card picking up its own serial traffic, say. A real 5 ms tone leaks about
+/// 2% there (real recordings: 0.00-0.06); clicks on a DigiRig measured
+/// 0.19-0.38.
+const double kClickCheckHz = 1700;
+const double kMaxClickRatio = 0.12;
+
+/// Below this input level there is no audio to speak of.
+const double kSilentDbfs = -65;
+
 /// Fold chunks that disagree by more than this are left out.
 const double kMaxSpreadMs = 4.0;
 const int _chunkSeconds = 10;
@@ -57,6 +68,11 @@ class TickFit {
   double slope = 0;
   double spreadMs = double.nan;
   int chunksUsed = 0;
+
+  /// Height of the same spike at [kClickCheckHz] relative to the tick
+  /// frequency: ~0 for a real tick, ~1 for a click.
+  double clickRatio = 0;
+  bool get clicks => clickRatio > kMaxClickRatio;
   bool ok = false;
   double get driftPpm => slope * 1e6;
   double phaseAt(double t) => phaseAtZero + slope * t;
@@ -224,6 +240,13 @@ class WwvDecoder {
         capacity: cap,
       ),
     };
+    _click = _ToneEnvelope(
+      fs,
+      kClickCheckHz,
+      win(kTickSeconds),
+      capacity: cap,
+      squared: true,
+    );
     _hour = _ToneEnvelope(
       fs,
       kHourToneHz,
@@ -248,6 +271,7 @@ class WwvDecoder {
   late final int fs;
   late final Map<WwvStation, _ToneEnvelope> _tick;
   late final Map<WwvStation, _ToneEnvelope> _tone;
+  late final _ToneEnvelope _click;
   late final _ToneEnvelope _hour;
   late final _ToneEnvelope _bcd;
 
@@ -312,6 +336,7 @@ class WwvDecoder {
     final v = x - _dcEstimate;
     _tick[WwvStation.wwv]!.push(v);
     _tick[WwvStation.wwvh]!.push(v);
+    _click.push(v);
     _tone[WwvStation.wwv]!.push(v);
     _tone[WwvStation.wwvh]!.push(v);
     _hour.push(v);
@@ -490,7 +515,9 @@ class WwvDecoder {
     final env = _tick[st]!;
 
     // strength over everything heard so far (also what the live meter shows)
-    fit.snr = _peak(_fold(env, tm, first, last, skip)).$2;
+    final all = _fold(env, tm, first, last, skip);
+    fit.snr = _peak(all).$2;
+    fit.clickRatio = _clickRatio(all, _fold(_click, tm, first, last, skip));
 
     final times = <double>[], phases = <double>[];
     for (var c = first; c + _chunkSeconds - 1 <= last; c += _chunkSeconds) {
@@ -531,8 +558,31 @@ class WwvDecoder {
     fit.slope = slope;
     fit.spreadMs = spread * 1000;
     fit.chunksUsed = t.length;
-    fit.ok = fit.snr >= kMinTickSnr && fit.spreadMs <= kMaxSpreadMs;
+    fit.ok =
+        fit.snr >= kMinTickSnr && fit.spreadMs <= kMaxSpreadMs && !fit.clicks;
     return fit;
+  }
+
+  /// How tall the spike in [tickFold] is in [offFold] (same bins), each
+  /// measured above its own median.
+  static double _clickRatio(Float64List tickFold, Float64List offFold) {
+    var best = 0;
+    for (var i = 1; i < tickFold.length; i++) {
+      if (tickFold[i] > tickFold[best]) best = i;
+    }
+    double median(Float64List f) =>
+        (Float64List.fromList(f)..sort())[f.length ~/ 2];
+    final on = tickFold[best] - median(tickFold);
+    if (on <= 0) return 0;
+    // the click can be a bin or two either side
+    var off = 0.0;
+    for (var d = -2; d <= 2; d++) {
+      off = math.max(
+        off,
+        offFold[(best + d + offFold.length) % offFold.length],
+      );
+    }
+    return math.max(0, off - median(offFold)) / on;
   }
 
   /// Least-squares line y = a + b x; returns (a, b, residual std).
@@ -806,7 +856,9 @@ class WwvDecoder {
     final tm = _timing();
     final (first, last) = _fullSeconds(tm);
     if (last - first + 1 < 3) return 0;
-    return _peak(_fold(_tick[station]!, tm, first, last, const <int>{})).$2;
+    final fold = _fold(_tick[station]!, tm, first, last, const <int>{});
+    final off = _fold(_click, tm, first, last, const <int>{});
+    return _clickRatio(fold, off) > kMaxClickRatio ? 0 : _peak(fold).$2;
   }
 
   /// Works out the phone clock error from everything heard so far.
@@ -834,8 +886,15 @@ class WwvDecoder {
     final fit = useWwv ? wwv : wwvh;
     res.station = fit.station;
     res.snr = fit.snr;
-    if (!fit.ok) {
-      res.reason = fit.snr < kMinTickSnr
+    final silent = levelDbfs < kSilentDbfs;
+    if (!fit.ok || silent) {
+      res.reason = silent
+          ? 'almost no audio (${levelDbfs.toStringAsFixed(0)} dBFS): check the '
+                'audio cable and the radio\'s volume'
+          : fit.snr >= kMinTickSnr && fit.clicks
+          ? 'that spike is a click, not a WWV tick (a sound card picking up '
+                'interference?)'
+          : fit.snr < kMinTickSnr
           ? 'ticks too weak (strength ${fit.snr.toStringAsFixed(1)}, need ${kMinTickSnr.toStringAsFixed(0)})'
           : 'ticks unsteady (${fit.spreadMs.toStringAsFixed(1)} ms spread)';
       return res;

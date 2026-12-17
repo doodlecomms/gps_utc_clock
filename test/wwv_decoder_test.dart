@@ -1,7 +1,8 @@
-import 'package:gps_utc_clock/rig/rig_control.dart';
 import 'dart:math' as math;
+import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:gps_utc_clock/rig/rig_control.dart';
 import 'package:gps_utc_clock/wwv/wwv_decoder.dart';
 import 'package:gps_utc_clock/wwv/wwv_signal.dart';
 import 'package:gps_utc_clock/wwv/wwv_sim.dart';
@@ -296,5 +297,28 @@ void main() {
     }
     expect(RigControl.covers(qmx, 3573000), isTrue);
     expect(RigControl.covers(const [], 10000000), isTrue); // unknown: allow
+  });
+
+  test('a click once a second is not taken for a tick', () {
+    // A DigiRig-style interface: faint hiss, plus a 2-sample click at the same
+    // point every second (serial traffic leaking into the sound card).
+    const fs = 8000;
+    final rnd = math.Random(7);
+    final dec = WwvDecoder(sampleRate: fs);
+    const startUs = 1797525877000000;
+    for (var c = 0; c < 60 * 10; c++) {
+      final buf = Float32List(fs ~/ 10);
+      for (var i = 0; i < buf.length; i++) {
+        final n = c * buf.length + i;
+        buf[i] = (rnd.nextDouble() - 0.5) * 0.02;
+        final ph = n % fs;
+        if (ph == 7040) buf[i] += 0.6;
+        if (ph == 7041) buf[i] -= 0.4;
+      }
+      dec.add(buf, startUs + c * 100000);
+    }
+    final r = dec.analyse();
+    expect(r.ok, isFalse, reason: r.summary());
+    expect(r.reason, contains('click'));
   });
 }

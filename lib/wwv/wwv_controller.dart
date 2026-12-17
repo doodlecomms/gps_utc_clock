@@ -448,15 +448,28 @@ class WwvController extends ChangeNotifier {
     _cancelReason ??= reason;
   }
 
+  /// Asks the radio every 1.5-3 s (at random) whether it is transmitting.
+  /// Random, because on a combined interface (DigiRig and the like) each
+  /// serial query can put a faint click in the audio: at a fixed once a
+  /// second those clicks pile up in the fold and look just like a tick.
   void _startPttWatch() {
     if (!rig.canGetPtt) return;
-    _pttTimer = Timer.periodic(const Duration(seconds: 1), (_) async {
-      if (await rig.getPtt() == true) {
-        _stopWith(
-          'The radio started transmitting: sync stopped and the radio put back',
-        );
-      }
-    });
+    final rnd = math.Random();
+    void next() {
+      _pttTimer = Timer(
+        Duration(milliseconds: 1500 + rnd.nextInt(1500)),
+        () async {
+          if (await rig.getPtt() == true) {
+            _stopWith(
+              'The radio started transmitting: sync stopped and the radio put back',
+            );
+          }
+          if (_pttTimer != null) next();
+        },
+      );
+    }
+
+    next();
   }
 
   Future<void> _sleep(double seconds) async {
@@ -526,9 +539,11 @@ class WwvController extends ChangeNotifier {
       );
       live = r;
       final station = r.ok ? r.station : WwvStation.wwv;
+      // clicks aren't ticks: they don't count towards the meter
+      double real(TickFit? f) => f == null || f.clicks ? 0 : f.snr;
       tickSnr = r.wwv == null
           ? dec.quickSnr()
-          : math.max(r.wwv!.snr, r.wwvh?.snr ?? 0);
+          : math.max(real(r.wwv), real(r.wwvh));
       fold = dec.liveFold(station: station);
       final t = listenedS;
       status = _liveStatus(r, t);
@@ -629,6 +644,7 @@ class WwvController extends ChangeNotifier {
   void dispose() {
     _cancel = true;
     _pttTimer?.cancel();
+    _pttTimer = null;
     _sub?.cancel();
     _src?.stop();
     super.dispose();

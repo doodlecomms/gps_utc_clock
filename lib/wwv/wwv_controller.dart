@@ -239,7 +239,7 @@ class WwvController extends ChangeNotifier {
     if (!RigControl.covers(ranges, hz)) {
       throw RigException(
         '${_radioName()} can\'t receive ${formatMHz(hz)} '
-        '(Hamlib: ${_rangesText(ranges)}).',
+        '(it covers ${_rangesText(ranges)}).',
       );
     }
     await rig.setFreq(hz.toDouble());
@@ -483,7 +483,7 @@ class WwvController extends ChangeNotifier {
     if (bands.isEmpty) {
       throw RigException(
         '${_radioName()} can\'t receive any WWV frequency '
-        '(Hamlib: ${_rangesText(ranges)}).',
+        '(it covers ${_rangesText(ranges)}).',
       );
     }
     for (final hz in bands) {

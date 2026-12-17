@@ -263,7 +263,9 @@ class _WwvScreenState extends State<WwvScreen> {
                   const SizedBox(height: 8),
                 ],
                 FilledButton.icon(
-                  onPressed: busy ? wwv.stop : _start,
+                  onPressed: busy
+                      ? wwv.stop
+                      : (s.wwvTuneHamlib && _noWwv() ? null : _start),
                   style: FilledButton.styleFrom(
                     minimumSize: const Size.fromHeight(56),
                     textStyle: const TextStyle(
@@ -432,7 +434,7 @@ class _WwvScreenState extends State<WwvScreen> {
             ChoiceChip(
               label: const Text('Auto'),
               selected: s.wwvFreqHz == 0,
-              onSelected: (_) => s.updateWwv(freqHz: 0),
+              onSelected: _noWwv() ? null : (_) => s.updateWwv(freqHz: 0),
             ),
           for (final hz in kWwvFrequenciesHz)
             ChoiceChip(
@@ -442,12 +444,23 @@ class _WwvScreenState extends State<WwvScreen> {
             ),
         ],
       ),
-      if (hamlib && _unreachable().isNotEmpty)
+      if (hamlib && _noWwv())
+        Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Text(
+            '$_modelLabel can\'t receive WWV: it only tunes inside the ham '
+            'bands, and every WWV frequency is outside them. Use a radio with '
+            'general-coverage receive (e.g. FT-857D), or switch to Manual and '
+            'listen on a shortwave receiver.',
+            style: TextStyle(fontSize: 13, color: theme.colorScheme.error),
+          ),
+        )
+      else if (hamlib && _unreachable().isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 4),
           child: Text(
             '$_modelLabel can\'t receive ${_unreachable().map(formatMHz).join(', ')} '
-            '(Hamlib lists ${_rangesText()}), so those are greyed out.',
+            '(it covers ${_rangesText()}), so those are greyed out.',
             style: small,
           ),
         ),
@@ -460,16 +473,17 @@ class _WwvScreenState extends State<WwvScreen> {
           ),
         ),
       const SizedBox(height: 4),
-      Text(
-        hamlib
-            ? (s.wwvFreqHz == 0
-                  ? 'Auto tries each band for 10 s, best for the time of day first '
-                        '(now: ${_bestNow()}).'
-                  : 'Tapping a frequency tunes the radio there now so you can listen.')
-            : 'Which frequency your radio is on (for the record). Usually best now: '
-                  '${_bestNow()}.',
-        style: small,
-      ),
+      if (!(hamlib && _noWwv()))
+        Text(
+          hamlib
+              ? (s.wwvFreqHz == 0
+                    ? 'Auto tries each band for 10 s, best for the time of day first '
+                          '(now: ${_bestNow()}).'
+                    : 'Tapping a frequency tunes the radio there now so you can listen.')
+              : 'Which frequency your radio is on (for the record). Usually best now: '
+                    '${_bestNow()}.',
+          style: small,
+        ),
       if (wwv.error != null && !wwv.busy && wwv.phase != WwvPhase.failed)
         Text(
           wwv.error!,
@@ -589,6 +603,9 @@ class _WwvScreenState extends State<WwvScreen> {
       !s.wwvTuneHamlib ||
       _rangesModel != s.rigModel ||
       RigControl.covers(_ranges, hz);
+
+  /// The selected radio can't reach any WWV frequency.
+  bool _noWwv() => _unreachable().length == kWwvFrequenciesHz.length;
 
   List<int> _unreachable() => [
     for (final hz in kWwvFrequenciesHz)

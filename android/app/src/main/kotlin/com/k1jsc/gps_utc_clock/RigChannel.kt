@@ -20,6 +20,7 @@ object HamlibNative {
     @JvmStatic external fun listModels(list: MutableList<String>)
     @JvmStatic external fun modelInfo(model: Int, rxModesOut: LongArray): IntArray?
     @JvmStatic external fun rxRanges(model: Int): DoubleArray?
+    @JvmStatic external fun setDebug(level: Int)
     @JvmStatic external fun open(
         model: Int, path: String, baud: Int, dataBits: Int, stopBits: Int, parity: String, handleOut: LongArray,
     ): Int
@@ -96,6 +97,8 @@ class RigChannel(private val context: Context) : MethodChannel.MethodCallHandler
         return try {
             System.loadLibrary("hamlib")
             System.loadLibrary("rig-hamlib")
+            // debug builds log every CAT command and reply (logcat tag GpsUtcClockRig)
+            if (context.applicationInfo.flags and android.content.pm.ApplicationInfo.FLAG_DEBUGGABLE != 0) HamlibNative.setDebug(5) // RIG_DEBUG_TRACE
             true
         } catch (e: Throwable) {
             loadError = "Hamlib isn't available on this phone (${e.message})"

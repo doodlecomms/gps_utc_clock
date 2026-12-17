@@ -212,6 +212,13 @@ JNIEXPORT jintArray JNICALL FN(modelInfo)(JNIEnv *env, jclass cls, jint model, j
  * Receive ranges of a model as {start, end, start, end, ...} in Hz (list 1 and
  * list 2 merged), or null if Hamlib doesn't know it.
  */
+/* Hamlib log level (RIG_DEBUG_*); TRACE logs every CAT command and reply. */
+JNIEXPORT void JNICALL FN(setDebug)(JNIEnv *env, jclass cls, jint level) {
+	(void) env;
+	(void) cls;
+	rig_set_debug((enum rig_debug_level_e) level);
+}
+
 JNIEXPORT jdoubleArray JNICALL FN(rxRanges)(JNIEnv *env, jclass cls, jint model) {
 	(void) cls;
 	rig_load_all_backends();

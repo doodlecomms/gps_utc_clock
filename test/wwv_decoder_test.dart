@@ -1,3 +1,4 @@
+import 'package:gps_utc_clock/rig/rig_control.dart';
 import 'dart:math' as math;
 
 import 'package:flutter_test/flutter_test.dart';
@@ -286,5 +287,14 @@ void main() {
       final d = pathDelaySeconds('FN31', WwvStation.wwv) * 1000;
       expect(d, inInclusiveRange(7, 13));
     });
+  });
+
+  test('the QMX tunes only ham bands, so no WWV frequency is reachable', () {
+    final qmx = kHamBandOnlyRadios[kRigModelQmx]!;
+    for (final hz in kWwvFrequenciesHz) {
+      expect(RigControl.covers(qmx, hz), isFalse, reason: '$hz');
+    }
+    expect(RigControl.covers(qmx, 3573000), isTrue);
+    expect(RigControl.covers(const [], 10000000), isTrue); // unknown: allow
   });
 }

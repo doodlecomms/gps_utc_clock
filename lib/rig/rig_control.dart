@@ -39,6 +39,25 @@ const int kRigModelDummy = 1;
 /// in USB tuned to the carrier.
 const int kRigModelQmx = 2057;
 
+/// Radios that only tune inside the ham bands, whatever Hamlib says (Hamlib
+/// gives the QMX a flat 4-14 MHz). No WWV frequency is inside a ham band, so
+/// these can't receive WWV. Checked on a real QMX: 80 m stops at 3.5 and 4.0.
+const Map<int, List<(double, double)>> kHamBandOnlyRadios = {
+  kRigModelQmx: [
+    (1.8e6, 2.0e6),
+    (3.5e6, 4.0e6),
+    (5.3e6, 5.41e6),
+    (7.0e6, 7.3e6),
+    (10.1e6, 10.15e6),
+    (14.0e6, 14.35e6),
+    (18.068e6, 18.168e6),
+    (21.0e6, 21.45e6),
+    (24.89e6, 24.99e6),
+    (28.0e6, 29.7e6),
+    (50.0e6, 54.0e6),
+  ],
+};
+
 class RigModelEntry {
   const RigModelEntry(this.id, this.manufacturer, this.name);
   final int id;
@@ -146,7 +165,7 @@ class RigControl extends ChangeNotifier {
 
   /// Where [model] can receive, per Hamlib (empty if Hamlib doesn't say).
   Future<List<(double, double)>> rxRanges(int model) async {
-    final cached = _ranges[model];
+    final cached = _ranges[model] ?? kHamBandOnlyRadios[model];
     if (cached != null) return cached;
     if (!await load()) return const [];
     final flat = (await _call<List>('rxRanges', {'model': model}) ?? const [])
@@ -252,7 +271,6 @@ class RigControl extends ChangeNotifier {
   /// The mode WWV is best heard in on this radio: AM, else synchronous AM,
   /// else USB tuned to the carrier (the 1 kHz ticks come through at 1 kHz).
   int wwvMode() {
-    if (connectedModel == kRigModelQmx) return RigMode.usb;
     if (rxModes & RigMode.am != 0) return RigMode.am;
     if (rxModes & RigMode.sam != 0) return RigMode.sam;
     return RigMode.usb;

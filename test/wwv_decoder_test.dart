@@ -94,7 +94,8 @@ void main() {
       startWallUs: _start,
       clockErrorS: -187.5,
     );
-    final r = decode(sim, 135);
+    // two whole frames: a clock minutes out is only trusted when they agree
+    final r = decode(sim, 140);
     expectError(r, -187.5);
     expect(r.check, WwvCheck.date);
     final bcd = r.bcd!;
@@ -103,6 +104,52 @@ void main() {
     expect(bcd.dayOfYear, 351);
     expect(bcd.hour, 14);
     expect([27, 28], contains(bcd.minute));
+  });
+
+  test('a single misread time code frame is not trusted', () {
+    // One bit of the year's tens sent wrong: the frame names 2016. The
+    // minute tone's answer stands and the result says the code was unconfirmed.
+    final sim = WwvSimulator(
+      sampleRate: 8000,
+      startWallUs: _start,
+      clockErrorS: 0.3,
+      flipBcdBits: const {1: 51},
+    );
+    final r = decode(sim, 90);
+    expectError(r, 0.3);
+    expect(r.check, WwvCheck.seconds);
+    expect(r.bcd, isNull);
+    expect(r.bcdUnconfirmed, isTrue);
+  });
+
+  test('a good frame after a misread one confirms the date', () {
+    final sim = WwvSimulator(
+      sampleRate: 8000,
+      startWallUs: _start,
+      clockErrorS: 0.3,
+      flipBcdBits: const {1: 51},
+    );
+    final r = decode(sim, 150);
+    expectError(r, 0.3);
+    expect(r.check, WwvCheck.date);
+    expect(r.bcd!.year, 2026);
+    expect(r.bcdUnconfirmed, isFalse);
+  });
+
+  test('a clock far out with only one frame read stays unconfirmed', () {
+    // The minute tone alone puts 45 s fast at 15 s slow; the one frame
+    // heard disagrees and nothing confirms it, so the check stays at
+    // whole seconds (which the app won't apply past 2 s).
+    final sim = WwvSimulator(
+      sampleRate: 8000,
+      startWallUs: _start,
+      clockErrorS: 45.12,
+    );
+    final r = decode(sim, 75);
+    expect(r.ok, isTrue, reason: r.reason);
+    expect(r.check, WwvCheck.seconds);
+    expect(r.bcdUnconfirmed, isTrue);
+    expect((r.clockErrorS - (45.12 - 60)).abs(), lessThan(0.003));
   });
 
   test('weak signal still decodes, more loosely', () {
@@ -208,7 +255,7 @@ void main() {
   });
 
   test('path delay from the grid square and the calibration delay', () {
-    final path = pathDelaySeconds('FN31', WwvStation.wwv);
+    final path = pathDelaySeconds('FM18', WwvStation.wwv);
     final sim = WwvSimulator(
       sampleRate: 8000,
       startWallUs: _start,
@@ -216,7 +263,7 @@ void main() {
       pathDelayS: path,
       extraDelayS: 0.035,
     );
-    final r = decode(sim, 75, grid: 'FN31', extraDelayS: 0.035);
+    final r = decode(sim, 75, grid: 'FM18', extraDelayS: 0.035);
     expectError(r, 0.1);
     expect(r.pathDelayS, closeTo(path, 1e-9));
   });
@@ -243,8 +290,8 @@ void main() {
 
   group('grid squares', () {
     test('position to grid: known squares', () {
-      // ARRL HQ, Newington CT
-      expect(latLonToGrid(41.7147, -72.7272), 'FN31pr');
+      // Washington, DC
+      expect(latLonToGrid(38.8977, -77.0365), 'FM18lv');
       // WWV, Fort Collins CO
       expect(latLonToGrid(40.678, -105.047), 'DN70lq');
       // Southern and eastern hemispheres (Sydney)
@@ -269,15 +316,15 @@ void main() {
       }
     });
 
-    test('FN31 is in Connecticut', () {
-      final p = gridToLatLon('FN31')!;
-      expect(p.$1, closeTo(41.5, 0.01));
-      expect(p.$2, closeTo(-73, 0.01));
+    test('FM18 is around Washington, DC', () {
+      final p = gridToLatLon('FM18')!;
+      expect(p.$1, closeTo(38.5, 0.01));
+      expect(p.$2, closeTo(-77, 0.01));
     });
     test('6-character square', () {
-      final p = gridToLatLon('fn31pr')!;
-      expect(p.$1, closeTo(41.729, 0.01));
-      expect(p.$2, closeTo(-72.708, 0.01));
+      final p = gridToLatLon('fm18lv')!;
+      expect(p.$1, closeTo(38.896, 0.01));
+      expect(p.$2, closeTo(-77.042, 0.01));
     });
     test('not a grid square', () {
       expect(gridToLatLon('hello'), isNull);
@@ -285,7 +332,7 @@ void main() {
       expect(pathDelaySeconds('', WwvStation.wwv), 0);
     });
     test('path delay from the East Coast is around 10 ms', () {
-      final d = pathDelaySeconds('FN31', WwvStation.wwv) * 1000;
+      final d = pathDelaySeconds('FM18', WwvStation.wwv) * 1000;
       expect(d, inInclusiveRange(7, 13));
     });
   });

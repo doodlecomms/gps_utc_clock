@@ -99,6 +99,20 @@ class WwvController extends ChangeNotifier {
 
   static const Duration analyseEvery = Duration(seconds: 2);
   static const double maxListenS = 135;
+
+  /// A clock more than [secondsOnlyMaxS] out needs the time code, and one
+  /// frame that disagrees with the minute tone needs a second to confirm
+  /// it: keep listening this long for it.
+  static const double maxListenConfirmS = 195;
+
+  /// No audio for this long: the input stopped.
+  static const double noAudioS = 10;
+
+  /// Ticks wandering more than this between 10 s chunks get a note.
+  static const double steadySpreadMs = 2.0;
+
+  /// A result changing the clock correction by more than this gets a note.
+  static const double largeChangeS = 3.0;
   static const double scanDwellS = 10;
   static const double goodScanSnr = 20;
 
@@ -152,6 +166,7 @@ class WwvController extends ChangeNotifier {
   bool _cancel = false;
   bool _useNow = false;
   String? _cancelReason;
+  DateTime _lastAudio = DateTime.now();
 
   // radio state from before we touched it
   double? _savedFreq;
@@ -389,7 +404,9 @@ class WwvController extends ChangeNotifier {
       final (fs, stream) = await src.start();
       audioLabel = src.label;
       _resetDecoder(fs);
+      _lastAudio = DateTime.now();
       _sub = stream.listen((c) {
+        _lastAudio = DateTime.now();
         _dec?.add(c.samples, c.wallUs);
         if (kDebugMode) _rec?.add(c);
         levelDbfs = _dec?.levelDbfs ?? -120;
@@ -493,6 +510,13 @@ class WwvController extends ChangeNotifier {
       if (_cancel) throw _Cancelled();
       if (_useNow) return;
       await Future<void>.delayed(const Duration(milliseconds: 200));
+      if (DateTime.now().difference(_lastAudio).inMilliseconds >
+          noAudioS * 1000) {
+        _stopWith(
+          'No audio has arrived for ${noAudioS.round()} s: the audio input '
+          'stopped (cable unplugged?)',
+        );
+      }
       notifyListeners(); // keeps the level meter and timer moving
     }
   }
@@ -564,7 +588,7 @@ class WwvController extends ChangeNotifier {
       if (_useNow && r.ok && r.minuteFound) break;
       _useNow = false;
       if (_goodEnough(r, t)) break;
-      if (t >= maxListenS || dec.full) break;
+      if (t >= _listenLimit(r) || dec.full) break;
       if (t >= 60 && tickSnr < 6) break; // nothing there: don't wait 2 minutes
     }
     return r;
@@ -577,13 +601,25 @@ class WwvController extends ChangeNotifier {
       return 'Listening $secs — ticks found, waiting for the minute tone';
     }
     if (r.check == WwvCheck.seconds && r.clockErrorS.abs() > secondsOnlyMaxS) {
-      return 'Listening $secs — big error: reading the time code to be sure';
+      return r.bcdUnconfirmed
+          ? 'Listening $secs — big error and the time code didn\'t match: '
+                'waiting for another minute to confirm'
+          : 'Listening $secs — big error: reading the time code to be sure';
     }
     if (r.check == WwvCheck.seconds) {
       return 'Listening $secs — minute tone heard, settling';
     }
     return 'Listening $secs — time code read';
   }
+
+  /// A clock far out whose time code frame wasn't confirmed waits for a
+  /// second frame; everything else stops at [maxListenS].
+  double _listenLimit(WwvResult r) =>
+      r.ok &&
+          r.check == WwvCheck.seconds &&
+          r.clockErrorS.abs() > secondsOnlyMaxS
+      ? maxListenConfirmS
+      : maxListenS;
 
   bool _goodEnough(WwvResult r, double t) {
     if (t < 25 || !r.ok || !r.minuteFound) return false;
@@ -605,19 +641,50 @@ class WwvController extends ChangeNotifier {
       return;
     }
     var apply = !practice;
-    var note = '';
+    final notes = <String>[];
     if (r.check == WwvCheck.fraction) {
       apply = false;
-      note =
-          'The minute tone wasn\'t heard, so only the fraction of a second is known.';
+      notes.add(
+        'The minute tone wasn\'t heard, so only the fraction of a second is known.',
+      );
     } else if (r.check == WwvCheck.seconds &&
         r.clockErrorS.abs() > secondsOnlyMaxS) {
       apply = false;
-      note =
-          'The time code wasn\'t read: the minute tone alone can\'t tell a clock '
-          '${r.clockErrorS.abs().round()} s off from one a whole minute further. '
-          'Use it only if you know the clock is within 30 s.';
+      notes.add(
+        '${r.bcdUnconfirmed ? 'The time code was read but didn\'t match the minute tone, and no second minute confirmed it' : 'The time code wasn\'t read'}: '
+        'the minute tone alone can\'t tell a clock '
+        '${r.clockErrorS.abs().round()} s off from one a whole minute further. '
+        'Use it only if you know the clock is within 30 s.',
+      );
+    } else if (r.bcdUnconfirmed) {
+      notes.add(
+        'A time code frame was misread (it named another minute), so only '
+        'the minute tone was used.',
+      );
     }
+    if (!(r.spreadMs <= steadySpreadMs)) {
+      notes.add(
+        'The ticks were unsteady (±${r.spreadMs.toStringAsFixed(1)} ms): a '
+        'fading or noisy signal. Measuring again may give a better result.',
+      );
+    }
+    if (settings.grid.trim().isEmpty) {
+      notes.add(
+        'No grid square set: the signal\'s travel time (a few ms to ~25 ms) '
+        'isn\'t allowed for.',
+      );
+    }
+    final prev = lastSync;
+    if (apply &&
+        prev != null &&
+        (prev.errorS - r.clockErrorS).abs() > largeChangeS) {
+      notes.add(
+        'This changes the correction by '
+        '${(prev.errorS - r.clockErrorS).abs().toStringAsFixed(1)} s from the '
+        'last WWV result.',
+      );
+    }
+    var note = notes.join('\n');
     if (practice) note = 'Practice: the clock correction is not changed.';
     final info = WwvSyncInfo(
       performedAt: DateTime.now(),

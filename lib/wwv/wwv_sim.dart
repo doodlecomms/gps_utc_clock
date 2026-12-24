@@ -27,6 +27,7 @@ class WwvSimulator {
     this.fadeDepth = 0.0,
     this.fadePeriodS = 7.0,
     this.soundCardDriftPpm = 0.0,
+    this.flipBcdBits = const {},
     int seed = 1,
   }) : _rng = math.Random(seed),
        _origin = startWallUs ~/ 1000000;
@@ -59,6 +60,12 @@ class WwvSimulator {
   /// The sound card's sample clock runs this many ppm fast against the
   /// phone clock (so samples are really taken a little faster than nominal).
   final double soundCardDriftPpm;
+
+  /// Time code bits sent wrong, as if misread: the second of the minute to
+  /// flip, for each frame counted from the first one made (frame number ->
+  /// second). Frame 0 is the minute the recording starts in, usually only
+  /// partly heard. For testing that one bad bit isn't trusted.
+  final Map<int, int> flipBcdBits;
 
   final math.Random _rng;
   final int _origin; // whole epoch second the relative times are counted from
@@ -190,6 +197,11 @@ class WwvSimulator {
           }
         }
       });
+      final firstFrame = _bcdCache.keys.isEmpty
+          ? minuteStart
+          : _bcdCache.keys.reduce(math.min);
+      final flip = flipBcdBits[(minuteStart - firstFrame) ~/ 60];
+      if (flip != null) frame[flip] = frame[flip] == '1' ? '0' : '1';
       return frame;
     });
   }

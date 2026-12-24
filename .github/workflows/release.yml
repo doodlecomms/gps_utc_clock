@@ -30,9 +30,35 @@ jobs:
       - run: flutter pub get
       - run: flutter test
 
-      # Signed with the debug key (see android/app/build.gradle.kts). Fine for
-      # sideloading; swap in a real keystore before any Play Store upload.
-      - run: flutter build apk --release
+      # Every release is signed with the same key (repo secrets), so Android
+      # and Obtainium update over the installed app. Without the secrets the
+      # build stops rather than publish an APK signed with a throwaway key.
+      - name: Restore the release signing key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -z "$KEYSTORE_BASE64" ]; then
+            echo "::error::ANDROID_KEYSTORE_BASE64 secret is missing: refusing to build an unsigned-for-update release"
+            exit 1
+          fi
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          echo "ANDROID_KEYSTORE_PATH=$RUNNER_TEMP/release.jks" >> "$GITHUB_ENV"
+
+      - name: Build the release APK
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: flutter build apk --release
+
+      - name: Check the APK is signed with the release key
+        env:
+          EXPECTED_SHA256: "243e4493b68c5dc45c87824b44e0c925e6b189e280c7e3ad5f012d37eea51565"
+        run: |
+          APKSIGNER=$(ls "$ANDROID_HOME"/build-tools/*/apksigner | sort -V | tail -1)
+          "$APKSIGNER" verify --print-certs build/app/outputs/flutter-apk/app-release.apk | tee certs.txt
+          grep -qi "SHA-256 digest: $EXPECTED_SHA256" certs.txt || {
+            echo "::error::APK is not signed with the release key"; exit 1; }
 
       - name: Stage the APK
         run: |
@@ -55,7 +81,7 @@ jobs:
 
             **[⬇️ gps-utc-clock.apk](https://github.com/${{ github.repository }}/releases/latest/download/gps-utc-clock.apk)** — always points at the newest release.
 
-            Sideload it on Android (enable "install unknown apps" for your browser/file manager). Debug-key signed; Android will warn about the source — that's expected.
+            Sideload it on Android (enable "install unknown apps" for your browser/file manager), or add the repo to Obtainium for automatic updates. Android will warn about the source — that's expected for an app from outside the Play Store.
 
       - name: Upload APK as a build artifact
         uses: actions/upload-artifact@v4

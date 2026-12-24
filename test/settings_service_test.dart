@@ -80,18 +80,18 @@ void main() {
       await a.load();
       expect(a.wwvRestoreRadio, isTrue);
       await a.updateWwv(
-        grid: ' fn31PR ',
+        grid: ' em12KP ',
         restoreRadio: false,
         freqHz: 10000000,
       );
-      expect(a.grid, 'FN31pr');
+      expect(a.grid, 'EM12kp');
       final b = SettingsService();
       await b.load();
-      expect(b.grid, 'FN31pr');
+      expect(b.grid, 'EM12kp');
       expect(b.wwvRestoreRadio, isFalse);
       expect(b.wwvFreqHz, 10000000);
-      await b.updateWwv(grid: 'fn31');
-      expect(b.grid, 'FN31');
+      await b.updateWwv(grid: 'em12');
+      expect(b.grid, 'EM12');
     },
   );
 }

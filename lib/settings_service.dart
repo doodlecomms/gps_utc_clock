@@ -134,7 +134,7 @@ class SettingsService extends ChangeNotifier {
     if (rigUsbKey != null) this.rigUsbKey = rigUsbKey;
     if (audioInput != null) this.audioInput = audioInput;
     if (grid != null) {
-      // Maidenhead style: FN31pr (field and square upper, subsquare lower)
+      // Maidenhead style: EM12kp (field and square upper, subsquare lower)
       final g = grid.trim();
       this.grid = g.length <= 4
           ? g.toUpperCase()

@@ -532,7 +532,7 @@ class _WwvScreenState extends State<WwvScreen> {
         textCapitalization: TextCapitalization.characters,
         decoration: InputDecoration(
           labelText: 'Your grid square',
-          hintText: 'e.g. FN31pr',
+          hintText: 'e.g. EM12kp',
           helperText: _pathHelp(),
           helperMaxLines: 2,
           border: const OutlineInputBorder(),
@@ -631,7 +631,7 @@ class _WwvScreenState extends State<WwvScreen> {
     final g = _grid.text.trim();
     if (g.isEmpty) return 'Not set: travel time not allowed for';
     final here = gridToLatLon(g);
-    if (here == null) return 'Not a grid square (like FN31 or FN31pr)';
+    if (here == null) return 'Not a grid square (like EM12 or EM12kp)';
     final km = greatCircleKm(
       here.$1,
       here.$2,
@@ -678,7 +678,7 @@ class _WwvScreenState extends State<WwvScreen> {
             'amount. Your grid square tells it how far the signal travelled, '
             'so it can take that time off.\n\n'
             'It only needs to be roughly right: the 4-character square (like '
-            'FN31) is already good to a fraction of a millisecond, and the '
+            'EM12) is already good to a fraction of a millisecond, and the '
             'GPS button fills in all 6. Without one, the result is still far '
             'better than the 2 seconds most digital modes need — just a few '
             'milliseconds less exact.\n\n'

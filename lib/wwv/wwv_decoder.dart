@@ -119,6 +119,12 @@ class WwvResult {
   bool minuteSuspect = false;
   bool hourTone = false;
   WwvBcd? bcd;
+
+  /// A time code frame was read, but nothing confirmed it: it named a
+  /// different minute from the minute tone and no second frame agreed. The
+  /// time code has no parity, so one misread bit can name another minute,
+  /// hour or even year; such a frame isn't used.
+  bool bcdUnconfirmed = false;
   double pathDelayS = 0;
   double secondsHeard = 0;
   TickFit? wwv;
@@ -918,11 +924,10 @@ class WwvDecoder {
     res.check = WwvCheck.fraction;
 
     var minutes = _findMinutes(fit, tm);
-    // Read the time code after each minute heard, earliest first: a complete
-    // frame names the minute. Markers in the wrong place mean the tone was
-    // taken at the wrong second, so that minute is not trusted at all.
-    WwvBcd? bcd;
-    int? bcdMinute;
+    // Read the time code after each minute heard. Markers in the wrong place
+    // mean the tone was taken at the wrong second, so that minute is not
+    // trusted at all.
+    final frames = <(int, WwvBcd)>[];
     if (useBcd && minutes.isNotEmpty) {
       final suspect = <int>{};
       for (final k in ([for (final m in minutes) m.$1]..sort())) {
@@ -932,11 +937,8 @@ class WwvDecoder {
           suspect.add(k);
           continue;
         }
-        bcd ??= _decodeBcd(sym);
-        if (bcd != null) {
-          bcdMinute = k;
-          break;
-        }
+        final code = _decodeBcd(sym);
+        if (code != null) frames.add((k, code));
       }
       if (suspect.isNotEmpty) {
         res.minuteSuspect = true;
@@ -947,22 +949,54 @@ class WwvDecoder {
       }
     }
     if (minutes.isNotEmpty) {
-      final k0 = bcdMinute ?? minutes.first.$1;
       res.minuteFound = true;
       res.hourTone = minutes.any((m) => m.$2);
       final originS = _originUs! ~/ 1000000;
-      final phase0 = fit.phaseAt(k0.toDouble());
-      // drift between the minute and the end of the recording
-      final drift = phaseEnd - phase0;
-      // second :00 is a whole minute: pins the error to the nearest minute
-      final mod = ((originS % 60) + k0) % 60;
-      res.clockErrorS = _wrap(mod + phase0 - lag, 60) + drift;
+
+      // The error implied by second :00 heard at phone second k. The minute
+      // tone alone pins it to the nearest whole minute; a time code frame
+      // read there names the minute. Both carry the drift between that
+      // minute and the end of the recording.
+      double fromTone(int k) {
+        final phase0 = fit.phaseAt(k.toDouble());
+        final mod = ((originS % 60) + k) % 60;
+        return _wrap(mod + phase0 - lag, 60) + (phaseEnd - phase0);
+      }
+
+      double fromCode(int k, WwvBcd code) {
+        final phase0 = fit.phaseAt(k.toDouble());
+        final trueMinute = code.utc.millisecondsSinceEpoch ~/ 1000;
+        return (originS - trueMinute + k) + phase0 - lag + (phaseEnd - phase0);
+      }
+
+      res.clockErrorS = fromTone(minutes.first.$1);
       res.check = WwvCheck.seconds;
-      if (bcd != null) {
-        res.bcd = bcd;
-        final trueMinute = bcd.utc.millisecondsSinceEpoch ~/ 1000;
-        res.clockErrorS = (originS - trueMinute + k0) + phase0 - lag + drift;
+      // Trust a frame when it agrees with the minute tone (the clock is
+      // within 30 s) or when a second frame agrees with it.
+      final implied = [for (final (k, c) in frames) (c, fromCode(k, c))];
+      (WwvBcd, double)? agreeing;
+      for (final f in implied) {
+        if ((f.$2 - res.clockErrorS).abs() < 0.5) {
+          agreeing = f;
+          break;
+        }
+      }
+      if (agreeing == null) {
+        for (var i = 0; i < implied.length && agreeing == null; i++) {
+          for (var j = 0; j < implied.length; j++) {
+            if (i != j && (implied[i].$2 - implied[j].$2).abs() < 0.5) {
+              agreeing = implied[i];
+              break;
+            }
+          }
+        }
+      }
+      if (agreeing != null) {
+        res.bcd = agreeing.$1;
+        res.clockErrorS = agreeing.$2;
         res.check = WwvCheck.date;
+      } else if (implied.isNotEmpty) {
+        res.bcdUnconfirmed = true;
       }
     }
     res.ok = true;

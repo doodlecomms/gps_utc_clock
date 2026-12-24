@@ -74,8 +74,13 @@ That link always serves the newest release. Or browse every version on the
 linked in the right-hand sidebar of the repo home page).
 
 **Installing:** open the `.apk` on your Android phone and allow "install unknown
-apps" for whatever opened it (browser / Files). It's signed with a debug key, so
-Android warns about the source — expected for a sideloaded utility.
+apps" for whatever opened it (browser / Files). Android warns about the source
+— expected for an app from outside the Play Store.
+
+**Updating from 1.3.1 or older:** uninstall the old app once, then install
+the new one. Releases before 1.3.2 were each signed with a different key, so
+Android won't update over them. From 1.3.2 on every release uses the same
+key, and Obtainium updates normally.
 
 ### On a laptop? Scan this QR code
 
@@ -323,8 +328,14 @@ attaches `gps-utc-clock.apk` to the GitHub Release. The name never changes, so
 Only one APK is attached on purpose: with two, Obtainium asks users which one
 to install.
 
-Signing uses the debug key; swap in a real keystore
-(`android/app/build.gradle.kts` + repo secrets) before any Play Store submission.
+Every release is signed with the same key, so Android and Obtainium can update
+over the installed app. The workflow takes it from four repo secrets:
+`ANDROID_KEYSTORE_BASE64` (the `.jks` file, base64), `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`. It refuses to publish if they are
+missing or if the APK isn't signed with that key (SHA-256
+`243e4493…eea51565`). Local release builds use `android/key.properties` if
+present, otherwise the debug key. Lose the key and every user has to uninstall
+once to update again, so keep a backup of it.
 
 ## License
 

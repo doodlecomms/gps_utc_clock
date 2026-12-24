@@ -1,5 +1,23 @@
 # Changelog
 
+## 1.3.2
+
+- **Updates work from now on.** Releases are signed with one permanent key,
+  so Obtainium and Android update over the installed app. Coming from 1.3.1
+  or older, uninstall once first: those were each signed with a different
+  key.
+- **WWV time code is only trusted when confirmed.** The time code has no
+  parity, so one misread bit could name another minute, hour or year. A
+  frame is now used only when it agrees with the minute tone or with a
+  second frame; otherwise the result keeps whole-second confidence and says
+  the time code was unconfirmed. When the clock is far out, listening goes
+  on up to 195 s for a second frame. Idea from JS8-Tactical's port of this
+  decoder (s2underground/JS8-Tactical#146).
+- The result explains more: unsteady ticks, no grid square set, a time code
+  frame that was misread, and a big change from the last WWV result.
+- The sync stops with a clear message if audio stops arriving for 10 s.
+- Example grid squares in the app are now EM12 / FM18.
+
 ## 1.3.1
 
 - Renamed **GPS UTC Clock + WWV Decoder**.

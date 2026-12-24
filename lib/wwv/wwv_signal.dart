@@ -91,7 +91,7 @@ const double _lightKmPerS = 299792.458;
   return (lat, lon);
 }
 
-/// The 6-character Maidenhead grid square (e.g. "FN31pr") containing a
+/// The 6-character Maidenhead grid square (e.g. "EM12kp") containing a
 /// position. Subsquare letters are lower case, as hams write them.
 String latLonToGrid(double lat, double lon) {
   // keep inside the grid (the north pole and the date line belong to the

@@ -1,8 +1,10 @@
 // Decodes a real off-air WWV recording when one is available locally.
 // Set WWV_REAL_WAV to a 16-bit mono PCM .wav (for example et-wwv's
-// sample/wwv-capture.wav, https://github.com/thetechprepper/et-wwv). The
-// recording time is unknown, so it is fed with a made-up start time: what is
-// checked is that the ticks, minute tones and time code are all found.
+// sample/wwv-capture.wav, https://github.com/thetechprepper/et-wwv), and
+// WWV_REAL_START to the UTC time its first sample was taken (ISO 8601) if
+// known; et-wwv's capture is known. The time code is only trusted when it
+// agrees with the minute tone, so without a start time near the truth it
+// stays unconfirmed: then only the ticks and minute tone are checked.
 //
 // A session saved by a debug build (files/wwv-last.wav + wwv-last.csv, see
 // _SessionRecorder in wwv_controller.dart) replays with the phone's own
@@ -46,7 +48,14 @@ void main() {
   final csv = Platform.environment['WWV_REAL_CSV'];
   test('real WWV recording', () {
     final (rate, x) = readWav(path!);
-    var t0 = DateTime.utc(2026, 1, 1, 0, 0, 0).microsecondsSinceEpoch;
+    final start = Platform.environment['WWV_REAL_START'];
+    var t0 = start != null
+        ? DateTime.parse(start).microsecondsSinceEpoch
+        : path.endsWith('wwv-capture.wav')
+        // et-wwv's capture: 18:01:00 UTC on 6 April 2026 is 35.36 s in
+        ? DateTime.utc(2026, 4, 6, 18, 0, 24, 640).microsecondsSinceEpoch
+        : DateTime.utc(2026, 1, 1).microsecondsSinceEpoch;
+    final startKnown = start != null || path.endsWith('wwv-capture.wav');
     final dec = WwvDecoder(sampleRate: rate);
     if (csv != null) {
       // the phone's buffers, with its own wall-clock stamps
@@ -80,13 +89,15 @@ void main() {
       '  WWV tick ${r.wwv?.snr.toStringAsFixed(1)} (spread ${r.wwv?.spreadMs.toStringAsFixed(2)} ms, '
       '${r.wwv?.chunksUsed} chunks, drift ${r.wwv?.driftPpm.toStringAsFixed(1)} ppm), '
       'WWVH tick ${r.wwvh?.snr.toStringAsFixed(1)}; click ratio WWV ${r.wwv?.clickRatio.toStringAsFixed(2)} WWVH ${r.wwvh?.clickRatio.toStringAsFixed(2)}\n'
-      '  minute ${r.minuteFound} hour ${r.hourTone} suspect ${r.minuteSuspect} time code: ${r.bcd}\n'
-      '  error vs made-up start ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s',
+      '  minute ${r.minuteFound} hour ${r.hourTone} suspect ${r.minuteSuspect} time code: ${r.bcd} (unconfirmed ${r.bcdUnconfirmed})\n'
+      '  error vs the start time ${r.clockErrorS.toStringAsFixed(4)} s, fraction ${r.fractionErrorS.toStringAsFixed(4)} s',
     );
     expect(r.ok, isTrue, reason: r.reason);
     expect(r.minuteFound, isTrue);
     if (csv != null) return; // a phone session: the numbers above are the point
+    if (!startKnown) return; // the time code can't be confirmed
     expect(r.bcd, isNotNull, reason: 'time code not read');
+    expect(r.clockErrorS.abs(), lessThan(0.05));
     // Where in the file the minute the time code names began: the true time
     // at the start of the file is t0 - error.
     final startTrueUs = t0 - (r.clockErrorS * 1e6).round();
